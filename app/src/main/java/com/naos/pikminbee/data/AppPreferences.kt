@@ -290,25 +290,7 @@ class AppPreferences(private val context: Context) {
     }
 
     fun places(): List<SavedPlace> = runCatching {
-        val json = JSONArray(prefs.getString("places", "[]") ?: "[]")
-        (0 until json.length()).mapNotNull { index ->
-            val item = json.optJSONObject(index) ?: return@mapNotNull null
-            val lat = item.optDouble("lat", Double.NaN)
-            val lon = item.optDouble("lon", Double.NaN)
-            val coordinate = runCatching { Coordinate(lat, lon) }.getOrNull()
-                ?: return@mapNotNull null
-            val id = item.optLong("id")
-            fun optional(key: String): String? =
-                item.optString(key).takeUnless { it.isBlank() || it.equals("null", true) }
-            SavedPlace(
-                id, item.optString("name"), coordinate,
-                countryCode = optional("countryCode"),
-                countryName = optional("countryName"),
-                city = optional("city"),
-                timeZoneId = optional("timeZoneId"),
-                createdAtMillis = item.optLong("createdAt", id),
-            )
-        }
+        SavedPlacePreferencesCodec.decode(prefs.getString("places", "[]"))
     }.getOrDefault(emptyList())
 
     fun addPlace(
@@ -520,17 +502,6 @@ class AppPreferences(private val context: Context) {
     }
 
     private fun savePlaces(places: List<SavedPlace>) {
-        val values = JSONArray().apply {
-            places.forEach { place ->
-                put(JSONObject().put("id", place.id).put("name", place.name)
-                    .put("lat", place.coordinate.latitude).put("lon", place.coordinate.longitude)
-                    .put("countryCode", place.countryCode ?: JSONObject.NULL)
-                    .put("countryName", place.countryName ?: JSONObject.NULL)
-                    .put("city", place.city ?: JSONObject.NULL)
-                    .put("timeZoneId", place.timeZoneId ?: JSONObject.NULL)
-                    .put("createdAt", place.createdAtMillis))
-            }
-        }
-        prefs.edit().putString("places", values.toString()).apply()
+        prefs.edit().putString("places", SavedPlacePreferencesCodec.encode(places)).apply()
     }
 }
