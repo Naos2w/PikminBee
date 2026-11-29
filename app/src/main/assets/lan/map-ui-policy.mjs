@@ -1,4 +1,4 @@
-/** Pure helpers shared by the controller and its regression tests. */
+/** Helpers shared by the controller and its regression tests. */
 export const BRIGHT_STYLE_URL = "https://tiles.openfreemap.org/styles/bright";
 
 /** The flag URL is local and can never be a user-supplied asset path. */
@@ -38,6 +38,11 @@ export function destinationTime(zone, date = new Date(), countryCode = null) {
     } catch (_) { /* Try the bounded country fallback, or leave unknown. */ }
   }
   return "—/— —:—";
+}
+/** Avoid replacing the text node on polls within the same displayed minute. */
+export function refreshDestinationClock(clock, date) {
+  const next = destinationTime(clock.dataset.timeZone || "", date, clock.dataset.countryCode || "");
+  if (clock.textContent !== next) clock.textContent = next;
 }
 export function samePosition(a,b, toleranceMetres = 3) {
   if (!a || !b || ![a.lat,a.lon,b.lat,b.lon].every(Number.isFinite)) return false;

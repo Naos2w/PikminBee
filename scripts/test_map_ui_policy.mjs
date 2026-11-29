@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import { BRIGHT_STYLE_URL, samePosition, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "../app/src/main/assets/lan/map-ui-policy.mjs";
+import { BRIGHT_STYLE_URL, samePosition, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, refreshDestinationClock, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "../app/src/main/assets/lan/map-ui-policy.mjs";
 
 test("active route leg is display-only and disappears outside the current online route",()=>{
   const a={lat:0,lon:0}, b={lat:0,lon:1}, c={lat:0,lon:2};
@@ -74,6 +74,28 @@ test("country flags are local PNGs with safe two-letter names",()=>{
   for (const bad of [null,"","TWN","../tw","/tw.png","1A","T/","東京"])
     assert.equal(countryFlagPath(bad),null);
 });
+test("destination clock writes only when the displayed value changes",()=>{
+  let text = "", writes = 0;
+  const clock = {
+    dataset:{timeZone:"Asia/Tokyo",countryCode:"JP"},
+    get textContent(){return text;},
+    set textContent(value){text=value;writes++;}
+  };
+  const first=new Date("2026-11-22T12:00:00Z");
+  for(let i=0;i<30;i++) refreshDestinationClock(clock,new Date(+first+i*2000));
+  assert.equal(text,"11/22 21:00");
+  assert.equal(writes,1,"unchanged polls preserve the existing text node");
+  refreshDestinationClock(clock,new Date(+first+60000));
+  assert.equal(text,"11/22 21:01");
+  assert.equal(writes,2);
+  clock.dataset.timeZone="invalid/City";clock.dataset.countryCode="";
+  refreshDestinationClock(clock,first);refreshDestinationClock(clock,first);
+  assert.equal(text,"—/— —:—");assert.equal(writes,3);
+  clock.dataset.countryCode="TW";
+  refreshDestinationClock(clock,first);
+  assert.equal(text,"11/22 20:00");assert.equal(writes,4);
+});
+
 test("destination clock needs no physical GPS, respects DST and handles unknown zones",()=>{
   const winter=new Date("2026-11-22T12:00:00Z");
   const summer=new Date("2026-07-22T12:00:00Z");

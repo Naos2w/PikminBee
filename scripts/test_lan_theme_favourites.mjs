@@ -234,6 +234,39 @@ try{
   assert.equal(saved.clocks.filter(c=>/^(?:\d{4}\/)?\d{2}\/\d{2} \d{2}:\d{2}$/.test(c)).length,2);
   assert.ok(saved.clocks.includes("—/— —:—"));
   assert.ok(saved.clocks.every(c=>!c.includes("時差")));
+  // Compare actual browser text-node mutations using synthetic, detached clocks.
+  const clockMutations=await evaluate(`(async()=>{
+    const {destinationTime,refreshDestinationClock}=await import('/map-ui-policy.mjs');
+    const first=new Date('2026-11-22T12:00:00Z');
+    const zones=['Asia/Taipei','Asia/Tokyo','America/New_York','Europe/London','UTC'];
+    function sample(optimized) {
+      const host=document.createElement('div');
+      for(let i=0;i<500;i++){
+        const clock=document.createElement('span');
+        clock.dataset.timeZone=zones[i%zones.length];
+        clock.textContent=destinationTime(clock.dataset.timeZone,first);
+        host.append(clock);
+      }
+      const observer=new MutationObserver(()=>{});
+      observer.observe(host,{subtree:true,childList:true,characterData:true});
+      const refresh=date=>{for(const clock of host.children){
+        if(optimized) refreshDestinationClock(clock,date);
+        else clock.textContent=destinationTime(clock.dataset.timeZone,date);
+      }};
+      for(let i=0;i<30;i++)refresh(new Date(+first+i*2000));
+      const unchanged=observer.takeRecords().length;
+      refresh(new Date(+first+60000));
+      const changed=observer.takeRecords().length;
+      observer.disconnect();
+      return {unchanged,changed,texts:[...host.children].map(c=>c.textContent)};
+    }
+    return {baseline:sample(false),optimized:sample(true)};
+  })()`);
+  assert.equal(clockMutations.baseline.unchanged,15000);
+  assert.equal(clockMutations.optimized.unchanged,0);
+  assert.equal(clockMutations.optimized.changed,500);
+  assert.deepEqual(clockMutations.optimized.texts,clockMutations.baseline.texts);
+  console.log("Saved clock DOM mutations: 15000 -> 0 unchanged polls, 500/500 minute changes preserved.");
   const cardLayout=()=>evaluate("(()=>{const list=document.querySelector('#saved-list');return {width:list.clientWidth,scrollWidth:list.scrollWidth,cards:[...list.querySelectorAll('.saved-place-card')].map(c=>{const top=c.querySelector('.saved-place-top').getBoundingClientRect(),clock=c.querySelector('.saved-clock-row').getBoundingClientRect(),coord=c.querySelector('.saved-place-coordinate').getBoundingClientRect(),more=c.querySelector('.saved-place-more').getBoundingClientRect();return {text:c.querySelector('.saved-place-select').innerText,clockInside:clock.right<=top.right+1,coordinateBelow:coord.top>=top.bottom-1,menuSize:more.height,hidden:c.querySelector('.saved-place-actions').classList.contains('hidden')}})}})()");
   const desktopCards=await cardLayout();
   assert.equal(desktopCards.cards.length,3);
