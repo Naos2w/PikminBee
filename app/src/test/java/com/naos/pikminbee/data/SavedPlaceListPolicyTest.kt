@@ -1,0 +1,61 @@
+package com.naos.pikminbee.data
+
+import com.naos.pikminbee.domain.Coordinate
+import org.junit.Test
+
+class SavedPlaceListPolicyTest {
+    private val places = listOf(
+        SavedPlace(1, "Tokyo", Coordinate(0.0, 0.0), "jp", "Japan", "東京", createdAtMillis = 20),
+        SavedPlace(2, "alpha", Coordinate(0.0, 0.0), "TW", "台灣", "台北", createdAtMillis = 10),
+        SavedPlace(3, "Alpha", Coordinate(0.0, 0.0), " JP ", createdAtMillis = 20),
+        SavedPlace(4, "Unknown", Coordinate(0.0, 0.0), createdAtMillis = 30),
+        SavedPlace(5, "Invalid", Coordinate(0.0, 0.0), "ß", createdAtMillis = 5),
+    )
+
+    @Test fun defaultMatchesExistingSearchAndStableOrdering() {
+        for (query in listOf("", "  ", "alpha", " ALPHA ", "東京", "Japan", "jp", "台灣", "missing")) {
+            val original = places.asSequence().filter { item ->
+                query.isBlank() || listOfNotNull(item.name, item.city, item.countryName, item.countryCode)
+                    .any { it.contains(query.trim(), ignoreCase = true) }
+            }.sortedByDescending { it.createdAtMillis }.toList()
+            check(original == SavedPlaceListPolicy.display(places, query)) { "Mismatch for '$query'" }
+        }
+        check(SavedPlaceListPolicy.display(places, "").map { it.id } == listOf(4L, 1L, 3L, 2L, 5L))
+    }
+
+    @Test fun alternateSortsPreserveTiesAndMembership() {
+        check(SavedPlaceListPolicy.display(places, "", SavedPlaceListPolicy.Sort.OLDEST).map { it.id } == listOf(5L, 2L, 1L, 3L, 4L))
+        check(SavedPlaceListPolicy.display(places, "", SavedPlaceListPolicy.Sort.NAME).map { it.id } == listOf(2L, 3L, 5L, 1L, 4L))
+    }
+
+    @Test fun countryGroupingPreservesDisplayedOrderAndUnknowns() {
+        val displayed = SavedPlaceListPolicy.display(places, "")
+        val grouped = SavedPlaceListPolicy.byCountry(displayed)
+        check(grouped.keys.toList() == listOf(null, "JP", "TW"))
+        check(grouped["JP"]?.map { it.id } == listOf(1L, 3L))
+        check(grouped[null]?.map { it.id } == listOf(4L, 5L))
+        check(grouped.values.flatten().toSet() == displayed.toSet())
+        check(places[2].countryCode == " JP ")
+        check(places[0].name == "Tokyo")
+    }
+
+    @Test fun groupingUsesOnlyCountryCodeAndNoInferredMetadata() {
+        val unknown = listOf(null, "", " ", "JPN", "1A", "日本", "ß").mapIndexed { index, code ->
+            SavedPlace(index.toLong(), "Japan", Coordinate(0.0, 0.0), code, "Japan", "Tokyo")
+        }
+        check(SavedPlaceListPolicy.byCountry(unknown) == mapOf(null to unknown))
+    }
+
+    @Test fun emptyAndUnmatchedCollectionsStayEmpty() {
+        check(SavedPlaceListPolicy.display(emptyList(), "").isEmpty())
+        check(SavedPlaceListPolicy.display(places, "no such place").isEmpty())
+        check(SavedPlaceListPolicy.byCountry(emptyList()).isEmpty())
+    }
+
+    @Test fun groupingAfterSearchKeepsOnlyMatchingEntries() {
+        val displayed = SavedPlaceListPolicy.display(places, "alpha")
+        val grouped = SavedPlaceListPolicy.byCountry(displayed)
+        check(grouped.values.flatten().map { it.id } == listOf(3L, 2L))
+        check(grouped.keys.toList() == listOf("JP", "TW"))
+    }
+}

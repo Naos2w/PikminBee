@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naos.pikminbee.data.SavedPlace
+import com.naos.pikminbee.data.SavedPlaceListPolicy
 import com.naos.pikminbee.data.SavedPlaceTimePolicy
 import com.naos.pikminbee.data.SavedPlaceMetadataPolicy
 import kotlinx.coroutines.delay
@@ -90,10 +91,7 @@ fun FavouritesPanel(
         }
     }
     val display = remember(places, search) {
-        places.asSequence().filter { item ->
-            search.isBlank() || listOfNotNull(item.name, item.city, item.countryName, item.countryCode)
-                .any { it.contains(search.trim(), ignoreCase = true) }
-        }.sortedByDescending { it.createdAtMillis }.toList()
+        SavedPlaceListPolicy.display(places, search)
     }
     val hasIncomplete = places.any(SavedPlaceMetadataPolicy::incomplete)
     Column(Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 5.dp),
