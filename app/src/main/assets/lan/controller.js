@@ -1,5 +1,5 @@
 import {parseCoordinate} from "/coordinate-format.mjs";
-import { BRIGHT_STYLE_URL, samePosition, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "/map-ui-policy.mjs";
+import { BRIGHT_STYLE_URL, samePosition, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, refreshDestinationClock, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "/map-ui-policy.mjs";
 const $ = id => document.getElementById(id);
 let token = null;
 let sessionDeadlineMs = 0;
@@ -1644,7 +1644,7 @@ function refreshSavedClocks() {
   if (!$("saved-dialog").open) return;
   const now=new Date();
   document.querySelectorAll(".saved-clock").forEach(clock => {
-    clock.textContent=destinationTime(clock.dataset.timeZone||"",now,clock.dataset.countryCode||"");
+    refreshDestinationClock(clock, now);
   });
 }
 let savedTab="places";
