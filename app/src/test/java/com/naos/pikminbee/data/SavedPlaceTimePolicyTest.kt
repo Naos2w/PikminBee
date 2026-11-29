@@ -43,6 +43,37 @@ class SavedPlaceTimePolicyTest {
             assertNull(SavedPlaceTimePolicy.localClock(null, winter, country))
     }
 
+    @Test fun alternatingZonesAndYearBoundariesDoNotLeakFormatterState() {
+        val newYear = Instant.parse("2026-12-31T16:30:00Z").toEpochMilli()
+        repeat(20) {
+            assertEquals("2027/01/01 00:30", SavedPlaceTimePolicy.localClock("Asia/Taipei", newYear))
+            assertEquals("11/22 07:00", SavedPlaceTimePolicy.localClock("America/New_York", winter))
+            assertEquals("2026/12/31 08:30", SavedPlaceTimePolicy.localClock("America/Los_Angeles", newYear))
+            assertEquals("07/22 08:00", SavedPlaceTimePolicy.localClock("America/New_York", summer))
+            assertNull(SavedPlaceTimePolicy.localClock("invalid/City", newYear))
+        }
+    }
+
+    @Test fun concurrentClockFormattingKeepsEachThreadAndZoneIndependent() {
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val tasks = listOf(
+                Triple("Asia/Taipei", winter, "11/22 20:00"),
+                Triple("Asia/Tokyo", winter, "11/22 21:00"),
+                Triple("America/New_York", summer, "07/22 08:00"),
+                Triple("Asia/Kathmandu", winter, "11/22 17:45"),
+            )
+            val futures = tasks.map { (zone, instant, expected) ->
+                pool.submit(java.util.concurrent.Callable {
+                    repeat(500) { assertEquals(expected, SavedPlaceTimePolicy.localClock(zone, instant)) }
+                })
+            }
+            futures.forEach { it.get(10, java.util.concurrent.TimeUnit.SECONDS) }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
     @Test fun flagPathsAreLocalAndStrictlyBounded() {
         assertEquals("lan/flags/jp.png", SavedPlaceTimePolicy.flagAssetPath("jp"))
         assertEquals("lan/flags/tw.png", SavedPlaceTimePolicy.flagAssetPath("TW"))
