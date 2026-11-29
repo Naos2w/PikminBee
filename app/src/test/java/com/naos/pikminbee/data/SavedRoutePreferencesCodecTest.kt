@@ -29,7 +29,7 @@ class SavedRoutePreferencesCodecTest {
         val encoded = SavedRoutePreferencesCodec.encode(current)
         val rows = JSONArray(encoded)
         val row = rows.getJSONObject(0)
-        assertEquals(setOf("id", "name", "mode", "createdAt", "origin", "loop", "points"), row.keySet())
+        assertEquals(setOf("id", "name", "mode", "createdAt", "origin", "loop", "points"), row.keys().asSequence().toSet())
         assertEquals(1.0, row.getJSONObject("origin").getDouble("lat"), 0.0)
         assertEquals(2.0, row.getJSONObject("origin").getDouble("lon"), 0.0)
         assertTrue(row.getBoolean("loop"))
