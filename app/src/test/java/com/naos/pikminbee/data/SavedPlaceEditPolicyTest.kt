@@ -70,6 +70,26 @@ class SavedPlaceEditPolicyTest {
         check(result?.get(1) === second)
     }
 
+    @Test fun duplicateLegacyIdAtAnotherPointIsNotOverwrittenByMetadataReply() {
+        val target = first.copy(city = null)
+        val duplicate = first.copy(name = "Other point", coordinate = another, createdAtMillis = 99)
+        val result = SavedPlaceEditPolicy.enrich(
+            listOf(duplicate, target, second), target.id, point,
+            PlaceSuggestion("Network name", "JP", "Japan", "New city", "Asia/Tokyo"),
+        )
+        check(result == listOf(duplicate, target.copy(city = "New city"), second))
+        check(result?.get(0) === duplicate)
+    }
+
+    @Test fun duplicateLegacyIdAtSamePointPreservesEachRecordsOwnFields() {
+        val duplicate = first.copy(name = "Other name", city = null, createdAtMillis = 99)
+        val result = SavedPlaceEditPolicy.enrich(
+            listOf(first, duplicate), first.id, point,
+            PlaceSuggestion("Network name", "JP", "Japan", "New city", "Asia/Tokyo"),
+        )
+        check(result == listOf(first, duplicate.copy(city = "New city")))
+    }
+
     @Test fun lateMetadataReplyCannotResurrectOrAlterAnotherPoint() {
         val suggestion = PlaceSuggestion("Network name", "JP")
         check(SavedPlaceEditPolicy.enrich(listOf(second), first.id, point, suggestion) == null)
