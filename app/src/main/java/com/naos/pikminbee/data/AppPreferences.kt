@@ -468,10 +468,8 @@ class AppPreferences(private val context: Context) {
 
     fun renameSavedRoute(id: String, newName: String): Boolean = synchronized(SavedRouteState) {
         val current = SavedRouteState.routes.value
-        val old = current.firstOrNull { it.id == id } ?: return@synchronized false
-        val name = newName.trim()
-        require(name.isNotEmpty() && name.length <= 60) { "路線名稱需為 1 至 60 字" }
-        val next = current.map { if (it.id == old.id) it.copy(name = name) else it }
+        val next = SavedRouteEditPolicy.rename(current, id, newName) ?: return@synchronized false
+        if (next === current) return@synchronized true
         persistSavedRoutes(next)
         SavedRouteState.routes.value = next
         true
