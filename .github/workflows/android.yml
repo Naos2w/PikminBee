@@ -64,6 +64,7 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_cold_start_baseline.py'
           python3 -m unittest discover -s scripts -p 'test_compare_cold_start_baselines.py'
           python3 -m unittest discover -s scripts -p 'test_frame_timing_baseline.py'
+          python3 -m unittest discover -s scripts -p 'test_compare_frame_timing_baselines.py'
           python3 -m unittest discover -s scripts -p 'test_process_resource_baseline.py'
           python3 -m unittest discover -s scripts -p 'test_lan_network_baseline.py'
           node --test scripts/test_web_poll_capture.mjs
