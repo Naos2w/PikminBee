@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naos.pikminbee.data.SavedRoute
+import com.naos.pikminbee.data.SavedRouteListPolicy
 import com.naos.pikminbee.domain.Coordinate
 import com.naos.pikminbee.domain.WalkMode
 
@@ -89,7 +90,7 @@ fun RouteLibraryPanel(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    routes.forEach { route ->
+                    SavedRouteListPolicy.display(routes).forEach { route ->
                         Column(Modifier.fillMaxWidth()) {
                             Text(route.name, color = foreground, fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold, maxLines = 1)
