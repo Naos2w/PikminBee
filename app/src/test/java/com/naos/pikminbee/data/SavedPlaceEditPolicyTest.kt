@@ -40,6 +40,28 @@ class SavedPlaceEditPolicyTest {
         check(SavedPlaceEditPolicy.rename(listOf(first), first.id, first.name) == listOf(first))
     }
 
+    @Test fun unchangedRenameReturnsOriginalList() {
+        val original = listOf(first, second)
+        check(SavedPlaceEditPolicy.rename(original, first.id, "  ${first.name}  ") === original)
+    }
+
+    @Test fun duplicateLegacyIdsStillRenameEveryMatchingRecord() {
+        val duplicate = first.copy(name = "Old", coordinate = another)
+        val original = listOf(first, second, duplicate)
+        val result = SavedPlaceEditPolicy.rename(original, first.id, first.name)
+        check(result == listOf(first, second, duplicate.copy(name = first.name)))
+        check(result !== original)
+    }
+
+    @Test fun removingMissingIdReturnsOriginalListAndExistingIdPreservesOtherRecords() {
+        val original = listOf(first, second)
+        check(SavedPlaceEditPolicy.remove(original, 999) === original)
+        val remaining = SavedPlaceEditPolicy.remove(original, first.id)
+        check(remaining == listOf(second) && remaining.single() === second)
+        check(SavedPlaceEditPolicy.remove(remaining, first.id) === remaining)
+        check(original == listOf(first, second))
+    }
+
     @Test fun lateMetadataReplyKeepsManualNameAndOtherRecords() {
         val manual = first.copy(countryName = null, city = null)
         val suggestion = PlaceSuggestion("Network name", "JP", "Japan", "New city", "Asia/Tokyo")

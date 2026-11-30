@@ -306,15 +306,18 @@ class AppPreferences(private val context: Context) {
         savePlaces(list + saved)
     }
 
-    fun removePlace(id: Long) = synchronized(SavedPlacesLock) {
-        savePlaces(places().filterNot { it.id == id })
+    fun removePlace(id: Long): Unit = synchronized(SavedPlacesLock) {
+        val current = places()
+        val next = SavedPlaceEditPolicy.remove(current, id)
+        if (next !== current) savePlaces(next)
     }
 
     /** Manual names are user-owned; renaming never invokes geocoding or alters metadata. */
     fun renamePlace(id: Long, name: String): Boolean = synchronized(SavedPlacesLock) {
         val trimmed = SavedPlaceEditPolicy.renameName(name) ?: return@synchronized false
-        val next = SavedPlaceEditPolicy.rename(places(), id, trimmed) ?: return@synchronized false
-        savePlaces(next)
+        val current = places()
+        val next = SavedPlaceEditPolicy.rename(current, id, trimmed) ?: return@synchronized false
+        if (next !== current) savePlaces(next)
         true
     }
 

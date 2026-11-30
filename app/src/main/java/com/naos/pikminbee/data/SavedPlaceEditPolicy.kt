@@ -29,12 +29,17 @@ internal object SavedPlaceEditPolicy {
     fun renameName(name: String): String? =
         name.trim().takeIf { it.isNotBlank() && it.length <= 80 }
 
-    /** The original list and all non-name fields remain untouched. */
+    /** Return the original list for an unchanged name; null means invalid or missing. */
     fun rename(existing: List<SavedPlace>, id: Long, name: String): List<SavedPlace>? {
         val trimmed = renameName(name) ?: return null
         if (existing.none { it.id == id }) return null
-        return existing.map { if (it.id == id) it.copy(name = trimmed) else it }
+        if (existing.none { it.id == id && it.name != trimmed }) return existing
+        return existing.map { if (it.id == id && it.name != trimmed) it.copy(name = trimmed) else it }
     }
+
+    /** An already removed ID is a successful no-op, not a reason to rewrite the library. */
+    fun remove(existing: List<SavedPlace>, id: Long): List<SavedPlace> =
+        if (existing.none { it.id == id }) existing else existing.filterNot { it.id == id }
 
     /** Ignore obsolete responses and no-op backfills; never reinsert removed records. */
     fun enrich(
