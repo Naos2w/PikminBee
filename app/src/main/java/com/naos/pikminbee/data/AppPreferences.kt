@@ -299,14 +299,9 @@ class AppPreferences(private val context: Context) {
         city: String? = null, timeZoneId: String? = null,
     ) = synchronized(SavedPlacesLock) {
         val list = places()
-        // Ensure IDs cannot collide when paired Web and phone save in the same millisecond.
-        var id = System.currentTimeMillis()
-        while (list.any { it.id == id }) id++
-        val saved = SavedPlace(
-            id, name.trim().take(80).ifBlank { "收藏地點" }, coordinate,
-            countryCode?.takeIf { it.length == 2 }?.uppercase(java.util.Locale.ROOT),
-            countryName?.take(100), city?.take(100),
-            timeZoneId?.takeIf { SavedPlaceTimePolicy.validatedZone(it) != null },
+        val saved = SavedPlaceEditPolicy.create(
+            list, System.currentTimeMillis(), name, coordinate,
+            countryCode, countryName, city, timeZoneId,
         )
         savePlaces(list + saved)
     }
@@ -317,11 +312,9 @@ class AppPreferences(private val context: Context) {
 
     /** Manual names are user-owned; renaming never invokes geocoding or alters metadata. */
     fun renamePlace(id: Long, name: String): Boolean = synchronized(SavedPlacesLock) {
-        val trimmed = name.trim()
-        if (trimmed.isBlank() || trimmed.length > 80) return@synchronized false
-        val items = places()
-        if (items.none { it.id == id }) return@synchronized false
-        savePlaces(items.map { if (it.id == id) it.copy(name = trimmed) else it })
+        val trimmed = SavedPlaceEditPolicy.renameName(name) ?: return@synchronized false
+        val next = SavedPlaceEditPolicy.rename(places(), id, trimmed) ?: return@synchronized false
+        savePlaces(next)
         true
     }
 
@@ -329,12 +322,9 @@ class AppPreferences(private val context: Context) {
      *  It must not resurrect a deleted place or overwrite a renamed place. */
     fun enrichSavedPlace(id: Long, expected: Coordinate, details: PlaceSuggestion): Boolean =
         synchronized(SavedPlacesLock) {
-            val existing = places()
-            val matching = existing.firstOrNull { it.id == id && it.coordinate == expected }
+            val next = SavedPlaceEditPolicy.enrich(places(), id, expected, details)
                 ?: return@synchronized false
-            val enriched = SavedPlaceMetadataPolicy.enriched(matching, details)
-            if (enriched == matching) return@synchronized false
-            savePlaces(existing.map { if (it.id == id) enriched else it })
+            savePlaces(next)
             true
         }
 
