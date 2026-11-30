@@ -51,6 +51,39 @@ class SavedLibraryRestorePlanTest {
         }
     }
 
+    @Test fun existingRecordsWithAdditionalFieldsArePreservedOrRejectedBeforeMerge() {
+        val original = snapshot(routes = listOf(route.copy(origin = Coordinate(1.0, 2.0), loop = true)))
+        val backup = snapshot(listOf(place))
+        val plan = try {
+            SavedLibraryRestorePlan.prepare(original, backup)
+        } catch (_: IllegalArgumentException) {
+            // An older codec cannot represent the whole record: fail closed.
+            return
+        }
+        assertEquals(original.copy(places = listOf(place)), plan.candidateIfCurrent(original))
+    }
+
+    @Test fun incomingRecordsWithAdditionalFieldsArePreservedOrRejectedBeforeMerge() {
+        val original = snapshot(listOf(place))
+        val backup = snapshot(routes = listOf(route.copy(origin = Coordinate(1.0, 2.0), loop = true)))
+        val plan = try {
+            SavedLibraryRestorePlan.prepare(original, backup)
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        assertEquals(original.copy(routes = backup.routes), plan.candidateIfCurrent(original))
+    }
+
+    @Test fun changedRecordFieldsInvalidateReviewedPlanEvenIfEncodedBytesMatch() {
+        val original = snapshot(routes = listOf(route))
+        val plan = SavedLibraryRestorePlan.prepare(original, snapshot(listOf(place)))
+        for (changed in listOf(route.copy(origin = Coordinate(1.0, 2.0)), route.copy(loop = true))) {
+            assertThrows(IllegalStateException::class.java) {
+                plan.candidateIfCurrent(snapshot(routes = listOf(changed)))
+            }
+        }
+    }
+
     @Test fun callerMutationDoesNotAlterReviewedBackup() {
         val original = snapshot(listOf(place))
         val incoming = mutableListOf(place.copy(id = 2L))
