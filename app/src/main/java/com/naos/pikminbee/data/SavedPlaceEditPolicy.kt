@@ -45,10 +45,17 @@ internal object SavedPlaceEditPolicy {
     fun enrich(
         existing: List<SavedPlace>, id: Long, expected: Coordinate, details: PlaceSuggestion,
     ): List<SavedPlace>? {
-        val matching = existing.firstOrNull { it.id == id && it.coordinate == expected }
-            ?: return null
-        val enriched = SavedPlaceMetadataPolicy.enriched(matching, details)
-        if (enriched == matching) return null
-        return existing.map { if (it.id == id) enriched else it }
+        var changed = false
+        val next = existing.map { place ->
+            // Legacy preferences can contain duplicate IDs. A reply belongs
+            // only to its original point; preserve each record's own fields.
+            if (place.id != id || place.coordinate != expected) return@map place
+            val enriched = SavedPlaceMetadataPolicy.enriched(place, details)
+            if (enriched == place) place else {
+                changed = true
+                enriched
+            }
+        }
+        return next.takeIf { changed }
     }
 }
