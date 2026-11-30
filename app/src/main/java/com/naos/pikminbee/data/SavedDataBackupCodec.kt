@@ -99,6 +99,9 @@ internal object SavedDataBackupCodec {
      */
     fun writeToPrivateStorage(snapshot: Snapshot, output: OutputStream) {
         val bytes = encode(snapshot)
+        require(decode(bytes) == snapshot) {
+            "Backup format cannot preserve every library field"
+        }
         output.write(bytes)
     }
 

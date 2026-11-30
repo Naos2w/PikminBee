@@ -142,6 +142,15 @@ class SavedDataBackupCodecTest {
         assertFalse(closed)
     }
 
+    @Test fun privateWriteRejectsUnrepresentableRouteOptionsBeforeWriting() {
+        val output = ByteArrayOutputStream()
+        output.write(42)
+        for (changed in listOf(route.copy(origin = Coordinate(0.0, 0.0)), route.copy(loop = true))) {
+            rejected { SavedDataBackupCodec.writeToPrivateStorage(snapshot.copy(routes = listOf(changed)), output) }
+            assertArrayEquals(byteArrayOf(42), output.toByteArray())
+        }
+    }
+
     @Test fun privateWritePropagatesIoFailure() {
         val output = object : OutputStream() {
             override fun write(b: Int) { throw IOException("Injected") }
