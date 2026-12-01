@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naos.pikminbee.data.SavedPlace
+import com.naos.pikminbee.data.SavedPlaceListPolicy
 import com.naos.pikminbee.data.SavedPlaceTimePolicy
 import com.naos.pikminbee.data.SavedPlaceMetadataPolicy
 import kotlinx.coroutines.delay
@@ -73,6 +75,7 @@ fun FavouritesPanel(
     routeContent: @Composable (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val flagCache = remember(context) { SavedPlaceFlagCache<ImageBitmap>() }
     var search by remember { mutableStateOf("") }
     var showingRoutes by remember { mutableStateOf(initialRoutes) }
     var deleting by remember { mutableStateOf<SavedPlace?>(null) }
@@ -90,10 +93,7 @@ fun FavouritesPanel(
         }
     }
     val display = remember(places, search) {
-        places.asSequence().filter { item ->
-            search.isBlank() || listOfNotNull(item.name, item.city, item.countryName, item.countryCode)
-                .any { it.contains(search.trim(), ignoreCase = true) }
-        }.sortedByDescending { it.createdAtMillis }.toList()
+        SavedPlaceListPolicy.display(places, search)
     }
     val hasIncomplete = places.any(SavedPlaceMetadataPolicy::incomplete)
     Column(Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 5.dp),
@@ -158,8 +158,8 @@ fun FavouritesPanel(
                         color = muted, fontSize = 13.sp)
                 }
                 items(display, key = { "place-${it.id}" }) { place ->
-                    val flag = remember(context, place.countryCode) {
-                        SavedPlaceTimePolicy.flagAssetPath(place.countryCode)?.let { path ->
+                    val flag = remember(flagCache, place.countryCode) {
+                        flagCache.getOrLoad(place.countryCode) { path ->
                             runCatching {
                                 context.assets.open(path).use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
                             }.getOrNull()

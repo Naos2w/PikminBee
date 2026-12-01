@@ -57,6 +57,9 @@ internal class NaosMapGlassView(context: Context) : View(context) {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val frame = RectF()
+    private val rimFrame = RectF()
+    private val innerFrame = RectF()
+    private val decorationCache = NaosGlassDecorationCache<NaosPalette, Pair<LinearGradient, LinearGradient>>()
     private val radius get() = 25f * resources.displayMetrics.density
 
     @SuppressLint("NewApi")
@@ -95,12 +98,22 @@ internal class NaosMapGlassView(context: Context) : View(context) {
         // Consistent translucent mineral backing under both live and idle
         // snapshot refraction, and during any provider capture stall.
         val dark = palette.ink.red > .6f
-        val topTint = palette.surface.copy(alpha = if (dark) .78f else .71f).toArgb()
-        val bottomTint = palette.soft.copy(alpha = if (dark) .68f else .64f).toArgb()
-        paint.shader = LinearGradient(
-            0f, 0f, width * .45f, height.toFloat(),
-            topTint, bottomTint, Shader.TileMode.CLAMP,
-        )
+        val decoration = decorationCache.getOrCreate(width, height, palette) {
+            val topTint = palette.surface.copy(alpha = if (dark) .78f else .71f).toArgb()
+            val bottomTint = palette.soft.copy(alpha = if (dark) .68f else .64f).toArgb()
+            val backing = LinearGradient(
+                0f, 0f, width * .45f, height.toFloat(),
+                topTint, bottomTint, Shader.TileMode.CLAMP,
+            )
+            val rim = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(),
+                intArrayOf(
+                    Color.argb(if (dark) 224 else 248, 255, 255, 255),
+                    Color.argb(if (dark) 88 else 136, 255, 255, 255),
+                    palette.stroke.copy(alpha = if (dark) .78f else .73f).toArgb(),
+                ), null, Shader.TileMode.CLAMP)
+            backing to rim
+        }
+        paint.shader = decoration.first
         paint.color = android.graphics.Color.WHITE
         canvas.drawRoundRect(frame, r, r, paint)
         paint.shader = null
@@ -117,22 +130,17 @@ internal class NaosMapGlassView(context: Context) : View(context) {
         val density = resources.displayMetrics.density
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.6f * density
-        paint.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(),
-            intArrayOf(
-                Color.argb(if (dark) 224 else 248, 255, 255, 255),
-                Color.argb(if (dark) 88 else 136, 255, 255, 255),
-                palette.stroke.copy(alpha = if (dark) .78f else .73f).toArgb(),
-            ), null, Shader.TileMode.CLAMP)
+        paint.shader = decoration.second
         val rimInset = paint.strokeWidth / 2f + 0.6f * density
-        canvas.drawRoundRect(RectF(rimInset, rimInset,
-            width - rimInset, height - rimInset),
+        rimFrame.set(rimInset, rimInset, width - rimInset, height - rimInset)
+        canvas.drawRoundRect(rimFrame,
             (r - rimInset).coerceAtLeast(0f), (r - rimInset).coerceAtLeast(0f), paint)
         paint.shader = null
         paint.strokeWidth = .85f * density
         paint.color = palette.ink.copy(alpha = if (dark) .23f else .27f).toArgb()
         val innerInset = 3f * density
-        canvas.drawRoundRect(RectF(innerInset, innerInset,
-            width - innerInset, height - innerInset),
+        innerFrame.set(innerInset, innerInset, width - innerInset, height - innerInset)
+        canvas.drawRoundRect(innerFrame,
             (r - innerInset).coerceAtLeast(0f), (r - innerInset).coerceAtLeast(0f), paint)
         paint.style = Paint.Style.FILL
     }

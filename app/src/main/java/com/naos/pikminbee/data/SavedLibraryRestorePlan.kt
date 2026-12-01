@@ -11,7 +11,9 @@ internal class SavedLibraryRestorePlan private constructor(
 ) {
     /** Revalidate the exact reviewed library, not just record counts. */
     fun candidateIfCurrent(current: SavedDataBackupCodec.Snapshot): SavedDataBackupCodec.Snapshot {
-        check(baseline.contentEquals(SavedDataBackupCodec.encode(current))) {
+        // Byte equality alone cannot detect fields omitted by an older codec.
+        check(baseline.contentEquals(SavedDataBackupCodec.encode(current)) &&
+            SavedDataBackupCodec.decode(baseline) == current) {
             "Library changed after restore preview"
         }
         return SavedDataBackupCodec.decode(candidate)
@@ -29,6 +31,11 @@ internal class SavedLibraryRestorePlan private constructor(
             val baseline = SavedDataBackupCodec.encode(existing)
             val old = SavedDataBackupCodec.decode(baseline)
             val incoming = SavedDataBackupCodec.decode(SavedDataBackupCodec.encode(backup))
+            // A format that cannot represent a record must not silently discard
+            // its fields during canonicalization or conflict detection.
+            require(old == existing && incoming == backup) {
+                "Backup format cannot preserve every library field"
+            }
             val preview = SavedDataRestorePreview.inspect(
                 old.places, old.routes, incoming.places, incoming.routes,
             )

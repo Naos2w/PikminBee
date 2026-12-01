@@ -4,6 +4,7 @@ import {spawn} from "node:child_process";
 import {mkdtemp, readFile, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {installPollCapture} from "./web_poll_capture.mjs";
 
 const chrome = process.env.PIKMINBEE_CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const port=18766, url="http://127.0.0.1:"+port;
@@ -70,8 +71,64 @@ try{
     console.error("Pair UI:",await evaluate("({ready:document.readyState,message:document.querySelector('#pairmessage')?.textContent,buttonDisabled:document.querySelector('#connect')?.disabled})"));
     throw error;
   }
+  // Optional idle-poll baseline. This measures only the paired Web network path,
+  // not map readiness; the default visual smoke checks remain unchanged.
+  // PIKMINBEE_POLL_SAMPLE_SECONDS=300 for a five-minute capture.
+  if (process.env.PIKMINBEE_POLL_SAMPLE_SECONDS !== undefined) {
+    const seconds=Number(process.env.PIKMINBEE_POLL_SAMPLE_SECONDS);
+    assert(Number.isInteger(seconds) && seconds>=10 && seconds<=300,
+      "Poll capture duration must be an integer from 10 to 300 seconds");
+    await delay(1000); // Allow initial map and pairing requests to settle.
+    const start=await evaluate(`(()=>{performance.setResourceTimingBufferSize(1000);performance.clearResourceTimings();
+      window.__pollCapture=(${installPollCapture.toString()})();return window.__pollCapture.start})()`);
+    await delay(seconds*1000);
+    const capture=await evaluate(`(()=>{const sample=window.__pollCapture.snapshot();window.__pollCapture.restore();delete window.__pollCapture;
+      const end=${start}+sample.durationMs;return {
+      ...sample,visible:!document.hidden,
+      entries:performance.getEntriesByType('resource')
+        .filter(e=>new URL(e.name).origin===location.origin && new URL(e.name).pathname==='/api/state' && e.startTime>=${start} && e.responseEnd<=end)
+        .map(e=>({startMs:e.startTime-${start},durationMs:e.duration,status:e.responseStatus,bodyBytes:e.decodedBodySize,transferBytes:e.transferSize}))
+    }})()`);
+    const sorted=capture.entries.map(e=>e.durationMs).sort((a,b)=>a-b);
+    const percentile=p=>sorted.length?sorted[Math.ceil(p*sorted.length)-1]:null;
+    const attempts=capture.attempts;
+    const jsonTimes=attempts.filter(a=>a.jsonOutcome==="ok").map(a=>a.jsonEndMs-a.jsonStartMs).sort((a,b)=>a-b);
+    const count=predicate=>attempts.filter(predicate).length;
+    const attemptSummary={
+      started:attempts.length,http:count(a=>a.fetchOutcome==="http"),
+      httpNon2xx:count(a=>a.fetchOutcome==="http" && (a.status<200 || a.status>=300)),
+      transportErrors:count(a=>a.fetchOutcome==="transport_error"),cancelled:count(a=>a.fetchOutcome==="cancelled"),
+      fetchPending:count(a=>a.fetchOutcome==="pending"),jsonOk:jsonTimes.length,
+      jsonErrors:count(a=>a.jsonOutcome==="error"),jsonPending:count(a=>a.jsonOutcome==="pending"),
+      jsonNotStarted:count(a=>a.jsonOutcome==="not_started"),
+      jsonReadAndParseP50Ms:jsonTimes.length?jsonTimes[Math.ceil(jsonTimes.length*0.5)-1]:null,
+      jsonReadAndParseP95Ms:jsonTimes.length?jsonTimes[Math.ceil(jsonTimes.length*0.95)-1]:null
+    };
+    console.log("POLL_BASELINE "+JSON.stringify({
+      scenario:"loopback synthetic idle Web, headless Chromium, no phone",
+      durationMs:capture.durationMs,polls:capture.entries.length,
+      bodyBytes:capture.entries.reduce((n,e)=>n+e.bodyBytes,0),
+      transferBytes:capture.entries.reduce((n,e)=>n+e.transferBytes,0),
+      sampleScope:"resource timing for completed transfers; separate controller fetch attempts and Response.json read+parse timing",
+      attemptSummary,attempts,
+      p50Ms:percentile(0.5),p95Ms:percentile(0.95),entries:capture.entries
+    }));
+    assert(capture.visible,"Capture must end in a visible page");
+    assert(capture.entries.length>0,"No completed state polls captured");
+    assert(capture.entries.every(e=>e.status===200 && e.bodyBytes>0),
+      "Idle synthetic poll must return a nonempty successful response");
+    assert(attempts.length>=capture.entries.length,"Fetch instrumentation must cover state resource entries");
+    assert.equal(attemptSummary.httpNon2xx+attemptSummary.transportErrors+attemptSummary.cancelled+attemptSummary.jsonErrors,0,
+      "Idle synthetic poll must not encounter HTTP, transport or JSON failures");
+  } else {
   await evaluate("document.querySelector('#mode-route').click();true");
-  await until(()=>evaluate("!!document.querySelector('.ordinal-pin[aria-label=\"路點 2\"]')"),"real MapLibre route marker",20000);
+  try {
+    await until(()=>evaluate("!!document.querySelector('.ordinal-pin[aria-label=\"路點 2\"]')"),"real MapLibre route marker",20000);
+  } catch (error) {
+    // Keep the original visual gate and expose enough synthetic UI state to diagnose it.
+    console.error("Map UI:",await evaluate("({status:document.querySelector('#map-status')?.dataset.state,message:document.querySelector('#map-warning-text')?.textContent,markerCount:document.querySelectorAll('.ordinal-pin').length,canvasCount:document.querySelectorAll('#map canvas').length,paired:document.body.classList.contains('remote-active')})"));
+    throw error;
+  }
   // Actual coordinate input in the packaged UI. Selection is explicit, and no
   // phone or external geocoding endpoint is involved.
   const paste=async text=>{
@@ -177,6 +234,39 @@ try{
   assert.equal(saved.clocks.filter(c=>/^(?:\d{4}\/)?\d{2}\/\d{2} \d{2}:\d{2}$/.test(c)).length,2);
   assert.ok(saved.clocks.includes("—/— —:—"));
   assert.ok(saved.clocks.every(c=>!c.includes("時差")));
+  // Compare actual browser text-node mutations using synthetic, detached clocks.
+  const clockMutations=await evaluate(`(async()=>{
+    const {destinationTime,refreshDestinationClock}=await import('/map-ui-policy.mjs');
+    const first=new Date('2026-11-22T12:00:00Z');
+    const zones=['Asia/Taipei','Asia/Tokyo','America/New_York','Europe/London','UTC'];
+    function sample(optimized) {
+      const host=document.createElement('div');
+      for(let i=0;i<500;i++){
+        const clock=document.createElement('span');
+        clock.dataset.timeZone=zones[i%zones.length];
+        clock.textContent=destinationTime(clock.dataset.timeZone,first);
+        host.append(clock);
+      }
+      const observer=new MutationObserver(()=>{});
+      observer.observe(host,{subtree:true,childList:true,characterData:true});
+      const refresh=date=>{for(const clock of host.children){
+        if(optimized) refreshDestinationClock(clock,date);
+        else clock.textContent=destinationTime(clock.dataset.timeZone,date);
+      }};
+      for(let i=0;i<30;i++)refresh(new Date(+first+i*2000));
+      const unchanged=observer.takeRecords().length;
+      refresh(new Date(+first+60000));
+      const changed=observer.takeRecords().length;
+      observer.disconnect();
+      return {unchanged,changed,texts:[...host.children].map(c=>c.textContent)};
+    }
+    return {baseline:sample(false),optimized:sample(true)};
+  })()`);
+  assert.equal(clockMutations.baseline.unchanged,15000);
+  assert.equal(clockMutations.optimized.unchanged,0);
+  assert.equal(clockMutations.optimized.changed,500);
+  assert.deepEqual(clockMutations.optimized.texts,clockMutations.baseline.texts);
+  console.log("Saved clock DOM mutations: 15000 -> 0 unchanged polls, 500/500 minute changes preserved.");
   const cardLayout=()=>evaluate("(()=>{const list=document.querySelector('#saved-list');return {width:list.clientWidth,scrollWidth:list.scrollWidth,cards:[...list.querySelectorAll('.saved-place-card')].map(c=>{const top=c.querySelector('.saved-place-top').getBoundingClientRect(),clock=c.querySelector('.saved-clock-row').getBoundingClientRect(),coord=c.querySelector('.saved-place-coordinate').getBoundingClientRect(),more=c.querySelector('.saved-place-more').getBoundingClientRect();return {text:c.querySelector('.saved-place-select').innerText,clockInside:clock.right<=top.right+1,coordinateBelow:coord.top>=top.bottom-1,menuSize:more.height,hidden:c.querySelector('.saved-place-actions').classList.contains('hidden')}})}})()");
   const desktopCards=await cardLayout();
   assert.equal(desktopCards.cards.length,3);
@@ -429,6 +519,7 @@ try{
   await until(()=>evaluate("!document.body.classList.contains('remote-active') && document.querySelector('#connection').textContent==='配對已失效'"),"expired session fails closed");
   assert.equal(await renewalVisible(),false);
   console.log(JSON.stringify({dark,light,saved,routeLayers,verified:"synthetic browser; no phone or external map tiles"},null,2));
+  }
 }finally{
   socket?.close();
   browser?.kill();preview?.kill();

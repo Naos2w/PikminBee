@@ -23,13 +23,23 @@ object SavedPlaceTimePolicy {
             else -> null
         })
 
+    // SimpleDateFormat is mutable; keep just two instances per calling thread,
+    // never a shared formatter or an unbounded per-zone cache.
+    private class ClockFormats {
+        val short = SimpleDateFormat("MM/dd HH:mm", Locale.US)
+        val withYear = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US)
+    }
+
+    private val clockFormats = ThreadLocal.withInitial { ClockFormats() }
+
     fun localClock(zoneId: String?, nowMillis: Long, countryCode: String? = null): String? =
         effectiveZone(zoneId, countryCode)?.let { zone ->
             val date = Date(nowMillis)
-            val local = SimpleDateFormat("MM/dd HH:mm", Locale.US).apply { timeZone = zone }.format(date)
+            val formats = clockFormats.get()!!
+            val local = formats.short.apply { timeZone = zone }.format(date)
             // Include the year at either side of New Year, consistently in App and Web.
             if (local.startsWith("12/31") || local.startsWith("01/01")) {
-                SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).apply { timeZone = zone }.format(date)
+                formats.withYear.apply { timeZone = zone }.format(date)
             } else local
         }
 

@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import { BRIGHT_STYLE_URL, samePosition, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "../app/src/main/assets/lan/map-ui-policy.mjs";
+import { BRIGHT_STYLE_URL, samePosition, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, refreshDestinationClock, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "../app/src/main/assets/lan/map-ui-policy.mjs";
 
 test("active route leg is display-only and disappears outside the current online route",()=>{
   const a={lat:0,lon:0}, b={lat:0,lon:1}, c={lat:0,lon:2};
@@ -74,6 +74,28 @@ test("country flags are local PNGs with safe two-letter names",()=>{
   for (const bad of [null,"","TWN","../tw","/tw.png","1A","T/","東京"])
     assert.equal(countryFlagPath(bad),null);
 });
+test("destination clock writes only when the displayed value changes",()=>{
+  let text = "", writes = 0;
+  const clock = {
+    dataset:{timeZone:"Asia/Tokyo",countryCode:"JP"},
+    get textContent(){return text;},
+    set textContent(value){text=value;writes++;}
+  };
+  const first=new Date("2026-11-22T12:00:00Z");
+  for(let i=0;i<30;i++) refreshDestinationClock(clock,new Date(+first+i*2000));
+  assert.equal(text,"11/22 21:00");
+  assert.equal(writes,1,"unchanged polls preserve the existing text node");
+  refreshDestinationClock(clock,new Date(+first+60000));
+  assert.equal(text,"11/22 21:01");
+  assert.equal(writes,2);
+  clock.dataset.timeZone="invalid/City";clock.dataset.countryCode="";
+  refreshDestinationClock(clock,first);refreshDestinationClock(clock,first);
+  assert.equal(text,"—/— —:—");assert.equal(writes,3);
+  clock.dataset.countryCode="TW";
+  refreshDestinationClock(clock,first);
+  assert.equal(text,"11/22 20:00");assert.equal(writes,4);
+});
+
 test("destination clock needs no physical GPS, respects DST and handles unknown zones",()=>{
   const winter=new Date("2026-11-22T12:00:00Z");
   const summer=new Date("2026-07-22T12:00:00Z");
@@ -96,6 +118,35 @@ test("destination clock needs no physical GPS, respects DST and handles unknown 
   const newYear=new Date("2026-12-31T16:30:00Z");
   assert.equal(destinationTime("Asia/Taipei",newYear),"2027/01/01 00:30");
   assert.equal(destinationTime("America/Los_Angeles",newYear),"2026/12/31 08:30");
+});
+
+test("destination clock reuses a bounded formatter cache without caching time or errors", async()=>{
+  const {destinationTime:format}=await import("../app/src/main/assets/lan/map-ui-policy.mjs?clock-cache-regression");
+  const zones=Intl.supportedValuesOf("timeZone").slice(0,33);
+  assert.equal(zones.length,33);
+  const Original=Intl.DateTimeFormat;
+  let calls=0;
+  Intl.DateTimeFormat=new Proxy(Original,{construct(target,args){calls++;return Reflect.construct(target,args);}});
+  try {
+    const first=new Date("2026-12-31T16:30:00Z"), next=new Date(+first+60000);
+    for(const zone of zones.slice(0,32)) format(zone,first);
+    assert.equal(calls,32);
+    for(const zone of zones.slice(0,32)) format(zone,next);
+    assert.equal(calls,32);
+    format(zones[32],first); assert.equal(calls,33);
+    format(zones[0],first); assert.equal(calls,34);
+    format("Invalid/Zone",first); format("Invalid/Zone",first); assert.equal(calls,36);
+  } finally { Intl.DateTimeFormat=Original; }
+});
+
+test("destination clock remains current across repeated use and fallback",()=>{
+  const first=new Date("2026-12-31T15:59:00Z"), next=new Date(+first+60000);
+  for(let i=0;i<3;i++) {
+    assert.equal(destinationTime("Asia/Taipei",first),"2026/12/31 23:59");
+    assert.equal(destinationTime("Asia/Taipei",next),"2027/01/01 00:00");
+    assert.equal(destinationTime("Invalid/Zone",next,"TW"),"2027/01/01 00:00");
+    assert.equal(destinationTime("Asia/Taipei",new Date(NaN)),"—/— —:—");
+  }
 });
 
 test("parked route A cannot hide new draft or prepared route B", () => {

@@ -16,21 +16,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 
-enum class MapProvider { OPEN_FREE_MAP, GOOGLE_MAPS }
-enum class MapAppearance { SYSTEM, LIGHT, DARK }
-
-/** The OS choice is the default; users can still lock light or dark manually. */
-object MapAppearancePolicy {
-    fun fromStored(value: String?): MapAppearance =
-        MapAppearance.entries.firstOrNull { it.name == value } ?: MapAppearance.SYSTEM
-
-    fun isDark(mode: MapAppearance, systemDark: Boolean): Boolean = when (mode) {
-        MapAppearance.SYSTEM -> systemDark
-        MapAppearance.LIGHT -> false
-        MapAppearance.DARK -> true
-    }
-}
-
 data class RouteDraftSnapshot(
     val stops: List<Coordinate>, val revision: Long,
     val origin: Coordinate? = null, val loop: Boolean = false,
@@ -305,25 +290,7 @@ class AppPreferences(private val context: Context) {
     }
 
     fun places(): List<SavedPlace> = runCatching {
-        val json = JSONArray(prefs.getString("places", "[]") ?: "[]")
-        (0 until json.length()).mapNotNull { index ->
-            val item = json.optJSONObject(index) ?: return@mapNotNull null
-            val lat = item.optDouble("lat", Double.NaN)
-            val lon = item.optDouble("lon", Double.NaN)
-            val coordinate = runCatching { Coordinate(lat, lon) }.getOrNull()
-                ?: return@mapNotNull null
-            val id = item.optLong("id")
-            fun optional(key: String): String? =
-                item.optString(key).takeUnless { it.isBlank() || it.equals("null", true) }
-            SavedPlace(
-                id, item.optString("name"), coordinate,
-                countryCode = optional("countryCode"),
-                countryName = optional("countryName"),
-                city = optional("city"),
-                timeZoneId = optional("timeZoneId"),
-                createdAtMillis = item.optLong("createdAt", id),
-            )
-        }
+        SavedPlacePreferencesCodec.decode(prefs.getString("places", "[]"))
     }.getOrDefault(emptyList())
 
     fun addPlace(
@@ -332,29 +299,25 @@ class AppPreferences(private val context: Context) {
         city: String? = null, timeZoneId: String? = null,
     ) = synchronized(SavedPlacesLock) {
         val list = places()
-        // Ensure IDs cannot collide when paired Web and phone save in the same millisecond.
-        var id = System.currentTimeMillis()
-        while (list.any { it.id == id }) id++
-        val saved = SavedPlace(
-            id, name.trim().take(80).ifBlank { "收藏地點" }, coordinate,
-            countryCode?.takeIf { it.length == 2 }?.uppercase(java.util.Locale.ROOT),
-            countryName?.take(100), city?.take(100),
-            timeZoneId?.takeIf { SavedPlaceTimePolicy.validatedZone(it) != null },
+        val saved = SavedPlaceEditPolicy.create(
+            list, System.currentTimeMillis(), name, coordinate,
+            countryCode, countryName, city, timeZoneId,
         )
         savePlaces(list + saved)
     }
 
-    fun removePlace(id: Long) = synchronized(SavedPlacesLock) {
-        savePlaces(places().filterNot { it.id == id })
+    fun removePlace(id: Long): Unit = synchronized(SavedPlacesLock) {
+        val current = places()
+        val next = SavedPlaceEditPolicy.remove(current, id)
+        if (next !== current) savePlaces(next)
     }
 
     /** Manual names are user-owned; renaming never invokes geocoding or alters metadata. */
     fun renamePlace(id: Long, name: String): Boolean = synchronized(SavedPlacesLock) {
-        val trimmed = name.trim()
-        if (trimmed.isBlank() || trimmed.length > 80) return@synchronized false
-        val items = places()
-        if (items.none { it.id == id }) return@synchronized false
-        savePlaces(items.map { if (it.id == id) it.copy(name = trimmed) else it })
+        val trimmed = SavedPlaceEditPolicy.renameName(name) ?: return@synchronized false
+        val current = places()
+        val next = SavedPlaceEditPolicy.rename(current, id, trimmed) ?: return@synchronized false
+        if (next !== current) savePlaces(next)
         true
     }
 
@@ -362,12 +325,9 @@ class AppPreferences(private val context: Context) {
      *  It must not resurrect a deleted place or overwrite a renamed place. */
     fun enrichSavedPlace(id: Long, expected: Coordinate, details: PlaceSuggestion): Boolean =
         synchronized(SavedPlacesLock) {
-            val existing = places()
-            val matching = existing.firstOrNull { it.id == id && it.coordinate == expected }
+            val next = SavedPlaceEditPolicy.enrich(places(), id, expected, details)
                 ?: return@synchronized false
-            val enriched = SavedPlaceMetadataPolicy.enriched(matching, details)
-            if (enriched == matching) return@synchronized false
-            savePlaces(existing.map { if (it.id == id) enriched else it })
+            savePlaces(next)
             true
         }
 
@@ -508,10 +468,8 @@ class AppPreferences(private val context: Context) {
 
     fun renameSavedRoute(id: String, newName: String): Boolean = synchronized(SavedRouteState) {
         val current = SavedRouteState.routes.value
-        val old = current.firstOrNull { it.id == id } ?: return@synchronized false
-        val name = newName.trim()
-        require(name.isNotEmpty() && name.length <= 60) { "路線名稱需為 1 至 60 字" }
-        val next = current.map { if (it.id == old.id) it.copy(name = name) else it }
+        val next = SavedRouteEditPolicy.rename(current, id, newName) ?: return@synchronized false
+        if (next === current) return@synchronized true
         persistSavedRoutes(next)
         SavedRouteState.routes.value = next
         true
@@ -525,68 +483,16 @@ class AppPreferences(private val context: Context) {
     }
 
     private fun readSavedRoutes(): List<SavedRoute> = runCatching {
-        val json = JSONArray(prefs.getString("saved_routes", "[]") ?: "[]")
-        if (json.length() > 100) return@runCatching emptyList<SavedRoute>()
-        (0 until json.length()).mapNotNull { index ->
-            runCatching {
-                val entry = json.getJSONObject(index)
-                val points = entry.getJSONArray("points")
-                require(points.length() in 1..15)
-                val stops = (0 until points.length()).map { i ->
-                    val item = points.getJSONObject(i)
-                    Coordinate(item.getDouble("lat"), item.getDouble("lon"))
-                }
-                SavedRoute(
-                    id = entry.getString("id"),
-                    name = entry.getString("name"),
-                    mode = WalkMode.valueOf(entry.getString("mode")),
-                    stops = stops,
-                    createdAtMillis = entry.optLong("createdAt", 0L),
-                    origin = entry.optJSONObject("origin")?.let { point ->
-                        runCatching { Coordinate(point.getDouble("lat"), point.getDouble("lon")) }.getOrNull()
-                    },
-                    loop = entry.optBoolean("loop", false),
-                )
-            }.getOrNull()
-        }
+        SavedRoutePreferencesCodec.decode(prefs.getString("saved_routes", "[]"))
     }.getOrDefault(emptyList())
 
     private fun persistSavedRoutes(routes: List<SavedRoute>) {
-        val records = JSONArray().apply {
-            routes.forEach { route ->
-                val points = JSONArray().apply {
-                    route.stops.forEach { point ->
-                        put(JSONObject().put("lat", point.latitude).put("lon", point.longitude))
-                    }
-                }
-                put(JSONObject()
-                    .put("id", route.id)
-                    .put("name", route.name)
-                    .put("mode", route.mode.name)
-                    .put("createdAt", route.createdAtMillis)
-                    .put("origin", route.origin?.let { JSONObject().put("lat", it.latitude).put("lon", it.longitude) }
-                        ?: JSONObject.NULL)
-                    .put("loop", route.loop)
-                    .put("points", points))
-            }
-        }
-        check(prefs.edit().putString("saved_routes", records.toString()).commit()) {
+        check(prefs.edit().putString("saved_routes", SavedRoutePreferencesCodec.encode(routes)).commit()) {
             "無法寫入收藏路線，資料未儲存"
         }
     }
 
     private fun savePlaces(places: List<SavedPlace>) {
-        val values = JSONArray().apply {
-            places.forEach { place ->
-                put(JSONObject().put("id", place.id).put("name", place.name)
-                    .put("lat", place.coordinate.latitude).put("lon", place.coordinate.longitude)
-                    .put("countryCode", place.countryCode ?: JSONObject.NULL)
-                    .put("countryName", place.countryName ?: JSONObject.NULL)
-                    .put("city", place.city ?: JSONObject.NULL)
-                    .put("timeZoneId", place.timeZoneId ?: JSONObject.NULL)
-                    .put("createdAt", place.createdAtMillis))
-            }
-        }
-        prefs.edit().putString("places", values.toString()).apply()
+        prefs.edit().putString("places", SavedPlacePreferencesCodec.encode(places)).apply()
     }
 }

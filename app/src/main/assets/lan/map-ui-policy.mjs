@@ -1,10 +1,26 @@
-/** Pure helpers shared by the controller and its regression tests. */
+/** Helpers shared by the controller and its regression tests. */
 export const BRIGHT_STYLE_URL = "https://tiles.openfreemap.org/styles/bright";
 
 /** The flag URL is local and can never be a user-supplied asset path. */
 export function countryFlagPath(countryCode) {
   const code = typeof countryCode === "string" ? countryCode.trim().toLowerCase() : "";
   return /^[a-z]{2}$/.test(code) ? "/flags/" + code + ".png" : null;
+}
+// Reuse only successfully constructed formatters; bound the cache for imported time zones.
+const destinationFormatters = new Map();
+const MAX_DESTINATION_FORMATTERS = 32;
+function destinationFormatter(id) {
+  let formatter = destinationFormatters.get(id);
+  if (formatter) return formatter;
+  formatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone:id, year:"numeric", month:"2-digit", day:"2-digit",
+    hour:"2-digit", minute:"2-digit", hourCycle:"h23"
+  });
+  if (destinationFormatters.size >= MAX_DESTINATION_FORMATTERS) {
+    destinationFormatters.delete(destinationFormatters.keys().next().value);
+  }
+  destinationFormatters.set(id, formatter);
+  return formatter;
 }
 /** Destination date/time is independent of physical GPS and browser local time.
  * Conservative TW/JP fallback: IANA tzdb zone1970.tab (TW and JP entries).
@@ -15,16 +31,18 @@ export function destinationTime(zone, date = new Date(), countryCode = null) {
   for (const id of [zone, fallback]) {
     if (typeof id !== "string" || !id || id.length > 90 || /^[+-]/.test(id)) continue;
     try {
-      const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
-        timeZone:id, year:"numeric", month:"2-digit", day:"2-digit",
-        hour:"2-digit", minute:"2-digit", hourCycle:"h23"
-      }).formatToParts(date).map(p=>[p.type,p.value]));
+      const parts = Object.fromEntries(destinationFormatter(id).formatToParts(date).map(p=>[p.type,p.value]));
       const day = parts.month + "/" + parts.day;
       const year = day === "12/31" || day === "01/01" ? parts.year + "/" : "";
       return year + day + " " + parts.hour + ":" + parts.minute;
     } catch (_) { /* Try the bounded country fallback, or leave unknown. */ }
   }
   return "—/— —:—";
+}
+/** Avoid replacing the text node on polls within the same displayed minute. */
+export function refreshDestinationClock(clock, date) {
+  const next = destinationTime(clock.dataset.timeZone || "", date, clock.dataset.countryCode || "");
+  if (clock.textContent !== next) clock.textContent = next;
 }
 export function samePosition(a,b, toleranceMetres = 3) {
   if (!a || !b || ![a.lat,a.lon,b.lat,b.lon].every(Number.isFinite)) return false;
