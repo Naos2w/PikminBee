@@ -76,8 +76,12 @@ internal fun MapModeTabs(
             Surface(
                 onClick = { if (isSettings) onSettings() else onMode(index) },
                 modifier = Modifier.weight(1f).height(height).semantics {
-                    selected = isCurrent
-                    contentDescription = if (isCurrent) "目前模式：$label" else "切換至${label}模式"
+                    if (!isSettings) selected = isCurrent
+                    contentDescription = when {
+                        isSettings -> "開啟設定"
+                        isCurrent -> "目前模式：$label"
+                        else -> "切換至${label}模式"
+                    }
                 },
                 shape = RoundedCornerShape(15.dp),
                 color = background,

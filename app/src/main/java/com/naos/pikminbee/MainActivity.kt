@@ -1136,7 +1136,7 @@ private fun PikminBeeScreen() {
                 },
                 onRoutePrimary = { handleJourneyPrimary() },
                 onRouteStop = ::requestStopWalk,
-                mapContent = {
+                mapContent = { focusScrollYPx ->
             LocationMap(
                 provider = provider, dark = dark,
                 interactive = activePage == BeePage.MAP,
@@ -1150,7 +1150,7 @@ private fun PikminBeeScreen() {
                 road = displayedRoad,
                 routeSegments = displayedSegments,
                 previewRoad = tab == ToolTab.ROUTE && !activeRouteWalk && routePreviewShown,
-                cameraRequest = cameraRequest,
+                cameraRequest = cameraRequest?.copy(focusScrollYPx = focusScrollYPx),
                 viewport = mapViewport,
                 onViewport = { mapViewport = it },
                 onCameraApplied = { id ->

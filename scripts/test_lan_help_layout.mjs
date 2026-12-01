@@ -77,6 +77,16 @@ try{
     if(kind!=="mobile"){
       assert.ok(open.toggle.visible&&open.toggle.hit&&inside(open.toggle,open.panel),label+": collapse button remains clickable");
       assert.ok(open.help.right<=open.toggle.left-2,label+": distinct help and collapse targets");
+      const planReachable=await evaluate(`(()=>{
+        const route=document.getElementById("route-panel");
+        route.classList.remove("hidden");
+        const panel=document.getElementById("control-panel");
+        panel.scrollTop=0;
+        const plan=document.getElementById("plan"), r=plan.getBoundingClientRect();
+        return plan.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)) &&
+          r.top>=panel.querySelector(".control-title").getBoundingClientRect().bottom;
+      })()`);
+      assert.ok(planReachable,label+": route planning reachable before scrolling");
       assert.ok(open.title.right<=open.help.left+1,label+": title does not overlap help");
     }
     assert.equal(open.horizontalOverflow,false,label+": expanded panel has no horizontal overflow");

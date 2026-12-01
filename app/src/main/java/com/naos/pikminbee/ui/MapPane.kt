@@ -53,6 +53,7 @@ import org.maplibre.android.camera.CameraUpdateFactory as LibreCameraUpdateFacto
 data class MapCameraRequest(
     val id: Int,
     val target: MapCameraGeometry.ViewTarget,
+    val focusScrollYPx: Int = 0,
 )
 
 /** Retain the camera independently of selected/GPS coordinates during settings changes. */
@@ -361,6 +362,12 @@ private fun OpenFreeMapPane(
                     m.moveCamera(LibreCameraUpdateFactory.newLatLngZoom(
                         LibreLatLng(only.latitude, only.longitude), maxOf(15.0, m.cameraPosition.zoom),
                     ))
+                    if (request.focusScrollYPx != 0) {
+                        val projection = m.projection
+                        val center = projection.toScreenLocation(LibreLatLng(only.latitude, only.longitude))
+                        center.offset(0f, request.focusScrollYPx.toFloat())
+                        m.moveCamera(LibreCameraUpdateFactory.newLatLng(projection.fromScreenLocation(center)))
+                    }
                 } else {
                     val bounds = LibreLatLngBounds.Builder().includes(
                         targets.map { LibreLatLng(it.latitude, it.longitude) },
@@ -635,6 +642,9 @@ private fun GoogleMapsPane(
                     m.moveCamera(CameraUpdateFactory.newLatLngZoom(
                         GoogleLatLng(only.latitude, only.longitude), maxOf(15f,m.cameraPosition.zoom),
                     ))
+                    if (request.focusScrollYPx != 0) {
+                        m.moveCamera(CameraUpdateFactory.scrollBy(0f, request.focusScrollYPx.toFloat()))
+                    }
                 } else {
                     val builder = GoogleLatLngBounds.Builder()
                     targets.forEach { builder.include(GoogleLatLng(it.latitude, it.longitude)) }

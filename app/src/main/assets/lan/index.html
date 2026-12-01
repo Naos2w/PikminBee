@@ -444,6 +444,11 @@ body.remote-active:not([data-device="mobile"]) #control-panel[data-panel="closed
   width:100%;height:100%;min-height:0;border:0;border-radius:12px
 }
 body.remote-active:not([data-device="mobile"]) #control-panel[data-panel="closed"] #panel-toggle:focus-visible{outline-offset:-4px}
+.route-actions{display:none}
+body.remote-active[data-mode="route"] .route-actions{display:block}
+body.remote-active[data-mode="route"]:not([data-device="mobile"]) #control-panel[data-panel="open"] .route-actions{
+  position:sticky;bottom:-14px;z-index:1;background:var(--surface);padding:4px 0 8px;border-top:1px solid var(--line)
+}
 body.remote-active #control-panel input#coordinate{width:100%;font-variant-numeric:tabular-nums;min-height:44px}
 body.remote-active #control-panel .row>button{min-height:44px}
 body.remote-active:not([data-mode="route"]) #control-panel #progress,
@@ -493,7 +498,7 @@ body.remote-active .route-origin-pin{z-index:1}
 }
 body.remote-active[data-device="mobile"] .page{
   --gap:6px;--left:calc(8px + env(safe-area-inset-left));--right:calc(8px + env(safe-area-inset-right));
-  --top:calc(8px + env(safe-area-inset-top));--bottom:calc(24px + env(safe-area-inset-bottom));
+  --top:calc(8px + env(safe-area-inset-top));--bottom:calc(max(24px,var(--attribution-height,0px) + 4px) + env(safe-area-inset-bottom));
   --head-height:64px;--head-width:296px;--tool-size:44px;--tools-height:190px;
   --nav-height:64px;--tools-bottom:calc(var(--bottom) + var(--nav-height) + var(--gap));
   --position-width:242px;--sheet-safe-top:calc(var(--top) + var(--head-height) + 128px)
@@ -811,13 +816,11 @@ body.remote-active[data-device="mobile"] .map-status-stack .location-details{
   <div class="sub">虛線為路點順序。</div>
   <div id="routehint" class="sub" role="status" aria-live="polite">選擇起點及目的地，先規劃道路再開始。</div>
   <div class="row"><button id="add">＋ 加入路點</button><button id="undo" aria-label="撤銷上一點" title="撤銷上一點">↶</button><button id="clear" aria-label="清除全部" title="清除全部"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16 M9 3h6 M6 6l1.5 14h9L18 6 M10 10v6 M14 10v6"/></svg></button></div>
-  <div class="row"><button id="plan" class="primary">① 規劃並預覽道路</button><button id="cancel-plan" class="hidden" type="button">取消規劃</button></div>
   <div id="previewinfo" class="hint hidden" aria-live="polite"></div>
   <label id="snapconfirmrow" class="hint warning hidden">
    <input type="checkbox" id="confirm-snap" style="width:auto;min-height:0;margin-right:7px">
    我已確認地圖上的道路吸附位置與偏移距離
   </label>
-  <div class="row"><button id="start" class="primary" disabled>② 確認開始行走</button></div>
  </div>
  <section id="web-settings" class="hidden" aria-label="Web 控制設定">
    <label id="web-theme-label">介面外觀</label>
@@ -837,6 +840,10 @@ body.remote-active[data-device="mobile"] .map-status-stack .location-details{
  <h2 class="motion-title">行走操作</h2>
  <div id="motion-controls" class="row motion-controls" aria-label="行走控制"><button id="pause">暫停</button><button id="resume">繼續</button><button class="danger" id="stop">停止</button></div>
  <div class="hint">開始前必須先預覽路線。暫停與停止都由 Android App 執行；網頁斷線不會自動停止路線。GPS 模擬仍需在手機授予系統權限。</div>
+ <div class="route-actions">
+  <div class="row"><button id="plan" class="primary">規劃路徑</button><button id="cancel-plan" class="hidden" type="button">取消規劃</button></div>
+  <div class="row"><button id="start" class="primary" disabled>確認開始行走</button></div>
+ </div>
 </section>
 </div>
 

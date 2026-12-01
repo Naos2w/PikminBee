@@ -40,6 +40,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -85,7 +87,7 @@ fun MapFirstShell(
     onPermissions: () -> Unit,
     mapExplore: Boolean,
     onCloseExplore: () -> Unit,
-    mapContent: @Composable () -> Unit,
+    mapContent: @Composable (focusScrollYPx: Int) -> Unit,
     modeContent: @Composable () -> Unit,
     backdrop: Bitmap? = null,
     routeStopsCount: Int = 0,
@@ -135,13 +137,18 @@ fun MapFirstShell(
     val showQuick = (modeIndex == 1 && routeStopsCount > 0) || routeActive
 
     Box(Modifier.fillMaxSize().background(p.bg)) {
-        mapContent()
+        var toolbarHeight by remember { mutableIntStateOf(0) }
+        var dockHeight by remember { mutableIntStateOf(0) }
+        var walkCardHeight by remember { mutableIntStateOf(0) }
+        val bottomControls = if (showQuick) maxOf(dockHeight, walkCardHeight) else dockHeight
+        mapContent(if (controlsVisible) (bottomControls - toolbarHeight) / 2 else 0)
         if (controlsVisible) {
 
         // Bottom dock: 14dp side margins, 78dp body. The map remains fully
         // interactive above and to either side of the visible controls.
         MapGlass(
             dark, Modifier.align(Alignment.BottomCenter)
+                .onSizeChanged { dockHeight = it.height }
                 .navigationBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             backdrop,
@@ -186,7 +193,7 @@ fun MapFirstShell(
             val modeStopsCount = routeStopsCount
             MapGlass(
                 dark,
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                Modifier.align(Alignment.BottomCenter).onSizeChanged { walkCardHeight = it.height }.navigationBarsPadding()
                     .padding(start = 15.dp, end = 15.dp, bottom = 113.dp),
                 backdrop,
             ) {
@@ -315,7 +322,8 @@ fun MapFirstShell(
                                 else com.naos.pikminbee.domain.WalkPhase.MOVING, routeSpeedKmh)
                                 ?: "速度待確認") +
                             (if (routeSpeedKmh.isFinite() && routeSpeedKmh > 0.0)
-                                " · 剩餘約 ${(walkingProgress.remainingSeconds + 59L) / 60L} 分鐘"
+                                (if (routePaused) " · 繼續後約需 " else " · 剩餘約 ") +
+                                    "${(walkingProgress.remainingSeconds + 59L) / 60L} 分鐘"
                             else " · ETA 待確認"),
                         color = p.muted, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 2,
                     )
@@ -344,6 +352,7 @@ fun MapFirstShell(
             },
             dark = dark,
             modifier = Modifier.align(Alignment.TopCenter)
+                .onSizeChanged { toolbarHeight = it.height }
                 .statusBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 9.dp),
             backdrop = backdrop,

@@ -1029,9 +1029,17 @@ async function initialiseMap() {
       setMapStatus("error", "瀏覽器地圖繪圖中斷，請按重新載入地圖。");
     });
     if ("ResizeObserver" in window) {
-      mapResizeObserver = new ResizeObserver(() => {
-        if (map) { map.resize(); flushMapFocus(); }
+      const attribution = $("map").querySelector(".maplibregl-ctrl-bottom-right");
+      mapResizeObserver = new ResizeObserver(entries => {
+        for (const entry of entries) {
+          if (entry.target === attribution) {
+            document.documentElement.style.setProperty("--attribution-height", Math.ceil(attribution.getBoundingClientRect().height) + "px");
+          } else if (map) {
+            map.resize(); flushMapFocus();
+          }
+        }
       });
+      if (attribution) mapResizeObserver.observe(attribution);
       mapResizeObserver.observe($("map"));
     }
     requestAnimationFrame(() => { if (map) { map.resize(); flushMapFocus(); } });
@@ -1455,7 +1463,7 @@ function updateRouteControls() {
     : latest?.planningError ? latest.planningNotice
     : hasPreview && !ready ? "起點已變動，請重新規劃；原預覽保留。"
     : ready ? "路線已預覽。確認道路和起點後可開始。"
-    : "請先按「規劃並預覽道路」。";
+    : "請先按「規劃路徑」。";
   if (navigating && !latest?.mockPermissionReady && ready) {
     $("routehint").textContent += " 開始前仍需在手機設定精確定位及模擬位置 App。";
   }
