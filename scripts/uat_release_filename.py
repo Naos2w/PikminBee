@@ -5,19 +5,22 @@ The APK itself stays byte-for-byte unchanged; release workflow renames a copy
 *after* package identity and stable signer verification.
 """
 
+import argparse
 import json
-import sys
+import re
 from pathlib import Path
 
-from bump_version import Version
+from bump_version import Version, versions
 
 
 def verified_uat_version(metadata: dict) -> str:
-    if metadata.get("applicationId") != "com.naos.pikminbee.uat":
+    if not isinstance(metadata, dict) or metadata.get("applicationId") != "com.naos.pikminbee.uat":
         raise ValueError("Refusing versioned UAT name for unexpected applicationId")
     elements = metadata.get("elements")
     if not isinstance(elements, list) or len(elements) != 1:
         raise ValueError("Expected exactly one Android APK output")
+    if not isinstance(elements[0], dict):
+        raise ValueError("Expected Android APK output metadata")
     raw = elements[0].get("versionName")
     if not isinstance(raw, str):
         raise ValueError("Missing Android versionName")
@@ -25,11 +28,36 @@ def verified_uat_version(metadata: dict) -> str:
     return str(version)
 
 
+def verify_install_metadata(metadata: dict, properties: str, run_number: str) -> str:
+    """Check the CI output before signing evidence and artifact upload."""
+    actual = verified_uat_version(metadata)
+    _, expected = versions(properties)
+    if actual != str(expected):
+        raise ValueError("Unexpected UAT versionName")
+    if not isinstance(run_number, str) or not re.fullmatch(r"[1-9][0-9]*", run_number):
+        raise ValueError("Expected a positive GitHub Actions run number")
+    code = metadata["elements"][0].get("versionCode")
+    if type(code) is not int or not 1296 < code <= 2100000000:
+        raise ValueError("UAT versionCode must exceed shipped 1296 and fit Android limits")
+    if code != 1000 + int(run_number):
+        raise ValueError("UAT versionCode does not match the Actions run number")
+    return actual
+
+
 def main() -> None:
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: uat_release_filename.py <output-metadata.json>")
-    data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    print(verified_uat_version(data))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("metadata", type=Path)
+    parser.add_argument("--verify-properties", type=Path)
+    parser.add_argument("--run-number")
+    args = parser.parse_args()
+    if (args.verify_properties is None) != (args.run_number is None):
+        parser.error("--verify-properties and --run-number must be supplied together")
+    data = json.loads(args.metadata.read_text(encoding="utf-8"))
+    if args.verify_properties is not None:
+        version = verify_install_metadata(data, args.verify_properties.read_text(encoding="utf-8"), args.run_number)
+        print(f"Validated UAT metadata: {data['applicationId']} {version} {data['elements'][0]['versionCode']}")
+    else:
+        print(verified_uat_version(data))
 
 
 if __name__ == "__main__":
