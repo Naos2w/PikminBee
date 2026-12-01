@@ -598,6 +598,64 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
 .renewal-notice{position:fixed;z-index:47;top:calc(156px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(360px,calc(100vw - 24px));padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
 .renewal-notice strong{font-size:15px}.renewal-notice p{margin:8px 0;color:var(--sub);font-size:13px;line-height:1.45}.renewal-notice .row{margin:0}
 
+
+/* One bounded flow column prevents independent overlays from covering each
+   other. The map and its separate tools retain their original positions. */
+.map-status-stack{display:contents}
+body.remote-active .map-status-stack{
+  position:fixed;z-index:32;
+  left:calc(var(--left) + var(--rail-width) + var(--gap));
+  top:calc(var(--top) + var(--head-height) + var(--gap));
+  width:var(--position-width);
+  max-height:calc(100dvh - var(--top) - var(--head-height) - var(--gap) - var(--bottom));
+  display:flex;flex-direction:column;gap:var(--gap);overflow:auto;
+  overscroll-behavior:contain
+}
+body.remote-active .map-status-stack #map-locations,
+body.remote-active .map-status-stack #compact-walk-controls:not(.hidden),
+body.remote-active .map-status-stack #message:not(:empty),
+body.remote-active .map-status-stack #route-arrival-notice{
+  position:static;inset:auto;transform:none;width:100%;max-width:none;margin:0;flex:none
+}
+body.remote-active .map-status-stack #map-locations[open]{
+  display:flex;flex-direction:column;min-height:54px;flex:0 1 auto;overflow:hidden
+}
+body.remote-active .map-status-stack #map-locations summary{flex:none}
+body.remote-active .map-status-stack .location-details{
+  position:static;inset:auto;width:100%;min-height:0;
+  max-height:min(25dvh,220px);overflow:auto;overscroll-behavior:contain;
+  border:0;border-top:1px solid var(--line);border-radius:0 0 13px 13px;box-shadow:none
+}
+body.remote-active .map-status-stack #compact-walk-controls .row{
+  flex-wrap:wrap;width:100%
+}
+body.remote-active .map-status-stack #compact-walk-controls .row button{
+  flex:1 1 0;min-width:0;min-height:44px
+}
+body.remote-active .map-status-stack #route-arrival-notice{padding:9px;gap:8px}
+body.remote-active[data-device="mobile"] .page{
+  --status-stack-top:calc(var(--top) + var(--head-height) + var(--gap));
+  --status-stack-limit:min(40dvh, max(100px,calc(100dvh - var(--status-stack-top) - var(--tools-bottom) - 48px - 2*var(--gap))));
+  --status-stack-budget:min(64px,var(--status-stack-limit));
+  --sheet-safe-top:calc(var(--status-stack-top) + var(--status-stack-budget) + var(--gap))
+}
+body.remote-active[data-device="mobile"].has-compact-walk .page{
+  --status-stack-budget:min(150px,var(--status-stack-limit));
+  --sheet-safe-top:calc(var(--status-stack-top) + var(--status-stack-budget) + var(--gap))
+}
+body.remote-active[data-device="mobile"] .page:has(#map-locations[open],#message:not(:empty),#route-arrival-notice:not(.hidden)){
+  --status-stack-budget:var(--status-stack-limit);
+  --sheet-safe-top:calc(var(--status-stack-top) + var(--status-stack-budget) + var(--gap))
+}
+body.remote-active[data-device="mobile"] .map-status-stack{
+  left:var(--left);top:var(--status-stack-top);
+  width:min(var(--position-width),calc(100vw - var(--left) - var(--right) - var(--tool-size) - var(--gap)));
+  max-height:var(--status-stack-budget)
+}
+body.remote-active[data-device="mobile"] .map-status-stack .location-details{
+  max-height:min(22dvh,180px)
+}
+
 </style>
 </head>
 <body>
@@ -628,7 +686,7 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
   <button type="button" id="mode-settings" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M9.5 2.8l.6 2a8 8 0 0 1 3.8 0l.6-2 2.3 1.3-.7 2a8 8 0 0 1 1.9 3.2l2.1.5v2.5l-2.1.5a8 8 0 0 1-1.9 3.2l.7 2-2.3 1.3-.6-2a8 8 0 0 1-3.8 0l-.6 2-2.3-1.3.7-2a8 8 0 0 1-1.9-3.2l-2.1-.5V9.8l2.1-.5a8 8 0 0 1 1.9-3.2l-.7-2z"/></svg><span>設定</span></button>
  </nav>
 <section class="glass map-panel" id="map-panel">
- <div class="map-header">
+ <div class="map-status-stack">
   <details id="map-locations" class="map-locations">
   <summary aria-label="目前位置及詳細 GPS 資訊">
    <span class="position-summary-icon" id="current-position-icon" data-mode="unknown" aria-hidden="true"></span>
@@ -641,6 +699,23 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
    <small class="muted">查看位置只移動地圖。恢復真實 GPS 是獨立操作；歷史真實位置不是即時 GPS。</small>
   </div>
  </details>
+ <section id="compact-walk-controls" class="compact-walk hidden"
+ aria-label="行走時固定顯示的暫停、繼續及停止操作" aria-live="polite">
+ <div class="compact-walk-summary" id="compact-walk-summary">行走中 · 本次估算 0 步</div>
+ <div class="row">
+  <button id="compact-pause" type="button">暫停</button>
+  <button id="compact-resume" type="button">繼續</button>
+  <button id="compact-stop" type="button" class="danger">停止</button>
+ </div>
+</section>
+<div id="route-arrival-notice" class="route-arrival-notice hidden" role="status" aria-live="polite">
+ <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+ <div class="arrival-copy"><strong>路徑已完成</strong><small id="route-arrival-detail">手機已確認抵達終點</small></div>
+ <button id="route-arrival-dismiss" type="button" aria-label="關閉路徑完成通知">×</button>
+</div>
+ <div id="message" role="status" aria-live="polite"></div>
+ </div>
+ <div class="map-header">
   <span id="map-status" data-state="loading" role="status" aria-live="polite">載入中</span>
   <button type="button" id="show-saved" title="開啟收藏" aria-label="開啟收藏地點與路線"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></svg><span class="tool-text">收藏</span></button>
   <div class="map-quick-tools" aria-label="地圖快捷操作">
@@ -658,15 +733,6 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
  <div id="mobile-overview" class="mobile-overview" aria-live="polite">
   <strong id="mobile-state">手機待命</strong><span id="mobile-steps">本次估算 0 步</span>
  </div>
- <section id="compact-walk-controls" class="compact-walk hidden"
- aria-label="行走時固定顯示的暫停、繼續及停止操作" aria-live="polite">
- <div class="compact-walk-summary" id="compact-walk-summary">行走中 · 本次估算 0 步</div>
- <div class="row">
-  <button id="compact-pause" type="button">暫停</button>
-  <button id="compact-resume" type="button">繼續</button>
-  <button id="compact-stop" type="button" class="danger">停止</button>
- </div>
-</section>
  <div id="map-wrap">
   <div id="map" aria-label="點地圖選座標，右鍵顯示目前模式的操作；變更測試位置仍需確認"></div>
   <div id="map-warning" class="map-alert hidden" role="alert" aria-live="polite">
@@ -677,7 +743,6 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
   </div>
  </div>
 
- <div id="message" role="status" aria-live="polite"></div>
  <details class="help-details">
   <summary>地圖操作說明</summary>
   <p>選位置不會自動瞬移或開始行走。桌面地圖按右鍵可顯示目前模式的操作：瞬移至此仍需原有確認，路徑模式可加入路點。底圖由 OpenFreeMap 提供，需要手機與瀏覽器可連線到圖磚服務；地圖失敗時仍可在控制區輸入經緯度。</p>
@@ -814,11 +879,6 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
    <button id="map-context-view" type="button" class="hidden"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg><span>地圖移至此處</span></button>
    <button id="map-context-origin" type="button" class="hidden"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12z"/><circle cx="12" cy="9" r="2"/></svg><span>設為路線起點</span></button>
   </div>
-<div id="route-arrival-notice" class="route-arrival-notice hidden" role="status" aria-live="polite">
- <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
- <div class="arrival-copy"><strong>路徑已完成</strong><small id="route-arrival-detail">手機已確認抵達終點</small></div>
- <button id="route-arrival-dismiss" type="button" aria-label="關閉路徑完成通知">×</button>
-</div>
 <section id="renewal-notice" class="renewal-notice hidden" role="alertdialog" aria-modal="false" aria-labelledby="renewal-title" aria-describedby="renewal-countdown">
  <strong id="renewal-title">連線授權即將到期</strong>
  <p id="renewal-countdown" role="status" aria-live="polite"></p>
