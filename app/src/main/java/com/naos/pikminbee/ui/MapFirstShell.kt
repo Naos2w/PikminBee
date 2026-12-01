@@ -79,6 +79,7 @@ fun MapFirstShell(
     closeDetailsRequest: Int = 0,
     onMode: (Int) -> Unit,
     onSettings: () -> Unit,
+    onWifiSettings: () -> Unit,
     overlayVisible: Boolean,
     onToggleOverlay: () -> Unit,
     onPermissions: () -> Unit,
@@ -351,10 +352,10 @@ fun MapFirstShell(
         if (lan.active || lan.connection.phase.name == "ERROR") {
             Surface(
                 modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding()
-                    .padding(top = 85.dp, end = 16.dp).clickable { onSettings() },
+                    .padding(top = 85.dp, end = 16.dp).clickable { onWifiSettings() },
                 color = p.surface, shape = RoundedCornerShape(12.dp),
             ) {
-                Text("Wi-Fi · " + lan.connection.label, color = p.ink,
+                Text("電腦遙控 · " + lan.connection.label, color = p.ink,
                     fontSize = 11.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
             }
         }

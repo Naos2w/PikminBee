@@ -105,7 +105,7 @@ fun BeeSettingsScreen(
     }
     val installed = InstalledAppVersion.read(LocalContext.current)
     val titles = mapOf("route" to "進階路徑設定",
-        "gps" to "GPS 測試", "overlay" to "懸浮控制教學", "wifi" to "Wi-Fi 控制",
+        "gps" to "GPS 測試", "overlay" to "懸浮控制教學", "wifi" to "電腦遙控",
         "permission" to "權限", "health" to "步數與健康")
     BackHandler(enabled = section != null) { section = null }
     Column(

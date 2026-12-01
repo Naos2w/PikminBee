@@ -50,7 +50,7 @@ fun WifiControlPanel(
     val lan by LanStatus.display.collectAsState()
     var confirmRealShare by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text("電腦網頁控制", fontWeight = FontWeight.SemiBold, color = foreground)
+        Text("電腦遙控", fontWeight = FontWeight.SemiBold, color = foreground)
         Text(lan.connection.label + if (lan.connection.hasSession)
             " · 剩餘 " + lan.connection.countdown else "",
             color = foreground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

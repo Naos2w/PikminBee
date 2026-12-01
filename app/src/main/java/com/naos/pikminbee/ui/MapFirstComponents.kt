@@ -348,6 +348,7 @@ fun CoordinateTopBar(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val validDestination = remember(value) { com.naos.pikminbee.domain.Coordinate.parseCombined(value) != null }
     val showingEditor = editor.showField(teleportEnabled, editingBlocked)
 
     fun dismissEditor() {
@@ -413,7 +414,7 @@ fun CoordinateTopBar(
                         ),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = {
-                            dismissEditor()
+                            if (validDestination) dismissEditor()
                             onTeleport()
                         }),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.accent),
@@ -454,16 +455,17 @@ fun CoordinateTopBar(
             if (teleportEnabled) {
                 Box(
                     modifier = Modifier.size(width = 48.dp, height = 47.dp)
-                        .clip(RoundedCornerShape(14.dp)).background(palette.accent),
+                        .clip(RoundedCornerShape(14.dp)).background(if (validDestination) palette.accent else palette.soft),
                     contentAlignment = Alignment.Center,
                 ) {
                     IconButton(
+                        enabled = validDestination,
                         onClick = { dismissEditor(); onTeleport() },
                         modifier = Modifier.matchParentSize()
                             .semantics { contentDescription = "瞬移到所選座標" },
                     ) {
                         Text("↗", fontSize = 24.sp, fontWeight = FontWeight.SemiBold,
-                            color = palette.onAccent)
+                            color = if (validDestination) palette.onAccent else palette.muted)
                     }
                 }
             }

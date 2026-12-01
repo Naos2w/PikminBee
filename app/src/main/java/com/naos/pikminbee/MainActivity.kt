@@ -219,6 +219,7 @@ private fun PikminBeeScreen() {
     var routeStopActionIndex by remember { mutableStateOf<Int?>(null) }
     var routeStopActionRevision by remember { mutableStateOf<Long?>(null) }
     var promoteFirstStopRevision by remember { mutableStateOf<Long?>(null) }
+    var confirmTeleport by remember { mutableStateOf<Coordinate?>(null) }
     var pendingTeleport by remember { mutableStateOf<Coordinate?>(null) }
     var mapExplore by remember { mutableStateOf(false) }
     var cameraSerial by remember { mutableIntStateOf(0) }
@@ -303,7 +304,10 @@ private fun PikminBeeScreen() {
         phoneLocationRefresh++
         val pending = pendingTeleport
         pendingTeleport = null
-        if (granted && pending != null) {
+        if (granted && pending != null &&
+            LocationStatus.phase.value in listOf(WalkPhase.MOVING, WalkPhase.PAUSED)) {
+            confirmTeleport = pending
+        } else if (granted && pending != null) {
             runCatching {
                 ContextCompat.startForegroundService(
                     context, MockLocationService.teleportIntent(context, pending))
@@ -803,7 +807,7 @@ private fun PikminBeeScreen() {
             }
         }
     }
-    fun teleportTo(coordinate: Coordinate) {
+    fun teleportTo(coordinate: Coordinate, routeEndConfirmed: Boolean = false) {
         selected = coordinate
         selectionExplicit = true
         tab = ToolTab.TELEPORT
@@ -814,6 +818,10 @@ private fun PikminBeeScreen() {
             pendingTeleport = coordinate
             message = "請先授予精確定位權限，授權後才會執行瞬移"
             requestLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            return
+        }
+        if (!routeEndConfirmed && LocationStatus.phase.value in listOf(WalkPhase.MOVING, WalkPhase.PAUSED)) {
+            confirmTeleport = coordinate
             return
         }
         runCatching {
@@ -898,6 +906,22 @@ private fun PikminBeeScreen() {
         CompositionLocalProvider(
             LocalNaosVisualState provides NaosVisualState(naosFamily, naosMaterial, dark)
         ) {
+        confirmTeleport?.let { destination ->
+            AlertDialog(
+                onDismissRequest = { confirmTeleport = null },
+                title = { Text("結束目前路線並瞬移？") },
+                text = { Text("瞬移至 ${destination.label()} 後，這趟路線將無法繼續。") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmTeleport = null
+                        teleportTo(destination, routeEndConfirmed = true)
+                    }) { Text("結束路線並瞬移") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmTeleport = null }) { Text("取消") }
+                },
+            )
+        }
         if (confirmStopWalk) {
             AlertDialog(
                 onDismissRequest = { confirmStopWalk = false },
@@ -1065,6 +1089,10 @@ private fun PikminBeeScreen() {
                     mapExplore = false
                 },
                 onSettings = { activePage = BeePage.SETTINGS },
+                onWifiSettings = {
+                    showWifiPanel = true
+                    activePage = BeePage.SETTINGS
+                },
                 overlayVisible = overlayVisible,
                 onToggleOverlay = { toggleOverlayControl() },
                 onPermissions = { activePage = BeePage.PERMISSIONS },
