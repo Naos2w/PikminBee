@@ -37,8 +37,8 @@ def verify_install_metadata(metadata: dict, properties: str, run_number: str) ->
     if not isinstance(run_number, str) or not re.fullmatch(r"[1-9][0-9]*", run_number):
         raise ValueError("Expected a positive GitHub Actions run number")
     code = metadata["elements"][0].get("versionCode")
-    if type(code) is not int or not 1296 < code <= 2100000000:
-        raise ValueError("UAT versionCode must exceed shipped 1296 and fit Android limits")
+    if type(code) is not int or not 1321 < code <= 2100000000:
+        raise ValueError("UAT versionCode must exceed shipped 1321 and fit Android limits")
     if code != 1000 + int(run_number):
         raise ValueError("UAT versionCode does not match the Actions run number")
     return actual
