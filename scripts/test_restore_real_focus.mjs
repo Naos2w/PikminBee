@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
-const controller=readFileSync(new URL("../app/src/main/assets/lan/controller.js",import.meta.url),"utf8");
+const controller=readFileSync(new URL("../app/src/main/assets/lan/controller.js",import.meta.url),"utf8").replace(/\r\n/g,"\n");
 function extract(start,end){
   const from=controller.indexOf(start), to=controller.indexOf(end,from);
   assert.ok(from>=0 && to>from,"production controller fixture boundary missing");
