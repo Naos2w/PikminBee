@@ -770,22 +770,86 @@ for (const [id,action] of [["pause","pause"],["resume","resume"],["stop","stop"]
     await act("/api/control",{action});
   });
 }
+let restoreRealBusy = false;
 $("real").addEventListener("click", async () => {
+  if (restoreRealBusy) return;
   if (!confirm("確定停止模擬 GPS，讓手機恢復真實定位？網頁控制連線仍會保留。")) return;
-  if (!await act("/api/control",{action:"restore-real"})) return;
-  // STOP is handled asynchronously by Android; only query after mock provider releases.
-  for (let i = 0; i < 8; i++) {
-    await pause(500);
-    try {
-      latest = await call("/api/state");
-      if (!latest.mockActive && latest.position == null) {
-        updateStatus(); renderMap();
-        setMessage("已切回真實 GPS 模式；若已在手機允許分享，可按「真實位置」取得定位。");
+  const restoreToken = token;
+  const sessionValid = () => !!restoreToken && token === restoreToken &&
+    connected && remoteLinkHealthy && Date.now() < sessionDeadlineMs;
+  if (!sessionValid()) { setMessage("手機連線或配對授權已失效"); return; }
+  restoreRealBusy = true;
+  focusRealWhenReady = false;
+  let restored = false;
+  const readState = async () => {
+    if (!sessionValid()) throw Error("手機連線或配對授權已失效");
+    const state = await call("/api/state");
+    if (!sessionValid() || !(state.sessionExpiresInSeconds > 0) ||
+        state.connectionPhase !== "CONNECTED") throw Error("手機連線或配對授權已失效");
+    latest = state;
+    return state;
+  };
+  try {
+    if (!await act("/api/control",{action:"restore-real"})) return;
+    // Only the phone's explicit stopped state confirms restoration.
+    let state;
+    for (let i = 0; i < 8; i++) {
+      await pause(500);
+      state = await readState();
+      if (state.mockActive === false && state.position == null) {
+        restored = true;
+        break;
+      }
+    }
+    if (!restored) {
+      setMessage("已送出恢復指令，但手機尚未確認關閉模擬定位");
+      return;
+    }
+    updateStatus(); renderMap();
+    if (state.realLocationSharingApproved !== true) {
+      setMessage("已恢復真實 GPS；此瀏覽器尚未取得真實位置分享授權，地圖未移動");
+      return;
+    }
+    // Reuse the existing phone-authorised, non-mock position request.
+    // Never focus an earlier historical snapshot.
+    if (!sessionValid()) throw Error("手機連線或配對授權已失效");
+    await call("/api/location/real","POST",{});
+    setMessage("已恢復真實 GPS；正在取得手機授權的真實位置…");
+    for (let i = 0; i < 26; i++) {
+      state = await readState();
+      if (state.mockActive !== false || state.position != null) {
+        setMessage("手機 GPS 狀態已改變，取消地圖同步");
         return;
       }
-    } catch (error) { setMessage(error.message || "無法讀取恢復狀態"); return; }
+      if (state.realLocationSharingApproved !== true) {
+        updateStatus(); renderMap();
+        setMessage("已恢復真實 GPS；真實位置分享授權已失效，地圖未移動");
+        return;
+      }
+      const point = trustedRealPosition(state);
+      if (state.realGpsState === "ready" && point?.historical === false &&
+          Math.abs(point.lat) <= 90 && Math.abs(point.lon) <= 180 &&
+          sessionValid()) {
+        updateStatus(); renderMap();
+        if (focusMapPosition(point,16)) {
+          setMessage("已恢復真實 GPS，地圖已移至手機授權的真實位置");
+        } else {
+          // Do not leave a precise automatic focus queued after this request.
+          cameraFocus.clear();
+          setMessage("已恢復真實 GPS，但地圖尚未就緒，請稍後查看真實位置");
+        }
+        return;
+      }
+      if (["unavailable","locked","mock"].includes(state.realGpsState)) break;
+      await pause(1000);
+    }
+    setMessage("已恢復真實 GPS，但尚未取得有效的近期真實位置，地圖未移動");
+  } catch (error) {
+    setMessage((restored ? "已恢復真實 GPS；地圖同步未完成：" : "無法確認 GPS 恢復狀態：") +
+      (error.message || "手機連線或定位失敗"));
+  } finally {
+    restoreRealBusy = false;
   }
-  setMessage("已送出恢復指令，但手機尚未確認關閉模擬定位；請稍後按「真實位置」。");
 });
 
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
@@ -831,9 +895,9 @@ function applyBrightPalette() {
 }
 /** Trust only the phone-authorised, time-bounded physical snapshot. The
  * browser can never infer real GPS from its own geolocation or mock provider. */
-function trustedRealPosition() {
-  const point = latest?.realPosition;
-  if (!latest?.realLocationSharingApproved || !point ||
+function trustedRealPosition(state = latest) {
+  const point = state?.realPosition;
+  if (!state?.realLocationSharingApproved || !point ||
       !Number.isFinite(point.lat) || !Number.isFinite(point.lon) ||
       !Number.isFinite(point.capturedAtMillis) ||
       !Number.isFinite(point.expiresAtMillis) ||
