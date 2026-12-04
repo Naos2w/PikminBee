@@ -53,7 +53,7 @@ data class LanDisplay(
     val address: String = "",
     val pairingPin: String = "",
     val pendingDevice: String = "",
-    val note: String = "Wi-Fi 控制已關閉",
+    val note: String = "",
     val physicalSharingAllowed: Boolean = false,
     val connection: LanConnection = LanConnection(),
 )
@@ -98,6 +98,7 @@ class LanController(private val context: Context) {
     )
     private val placeLookups = ConcurrentHashMap<String, PendingPlaceLookup>()
     private val placeEnrichmentBusy = AtomicBoolean(false)
+    private var lastBatchPlaceId: Long? = null
     @Volatile private var placeEnrichmentNote = ""
     @Volatile private var usedPreviewId: String? = null
     // Real phone location is only sampled after an explicitly approved browser action.
@@ -229,7 +230,7 @@ class LanController(private val context: Context) {
             physicalSharingAllowed = false, note = note)
     }
 
-    fun stop(reason: String = "Wi-Fi 控制已關閉") {
+    fun stop(reason: String = "") {
         realRequestGeneration.incrementAndGet()
         physicalShareSessionToken = null
         physicalSnapshot = null
@@ -537,6 +538,11 @@ class LanController(private val context: Context) {
                 accepted("已自動收藏「$name」，沒有瞬移或更動路線")
             }
             "/api/saved/place/enrich" -> {
+                val json = if (req.body.isBlank()) JSONObject() else parse(req.body)
+                    ?: return error(400, "JSON 無效")
+                val selectedId = if (json.has("id")) json.optLong("id", -1) else null
+                if (selectedId != null && prefs.places().none { it.id == selectedId })
+                    return error(404, "收藏地點不存在")
                 if (!placeEnrichmentBusy.compareAndSet(false, true))
                     return error(409, "收藏資訊補齊進行中")
                 placeEnrichmentNote = "正在補齊舊收藏的自動地名／國旗／城市／時區"
@@ -545,17 +551,18 @@ class LanController(private val context: Context) {
                     var scanned = 0
                     try {
                         // No network requests until the paired browser explicitly asks.
-                        val candidates = prefs.places()
-                            .filter(SavedPlaceMetadataPolicy::incomplete).take(5)
+                        val candidates = SavedPlaceMetadataPolicy.candidates(
+                            prefs.places(), selectedId, lastBatchPlaceId)
                         for (place in candidates) {
+                            if (selectedId == null) lastBatchPlaceId = place.id
                             val suggestion = placeLookup.suggest(place.coordinate)
                             if (prefs.enrichSavedPlace(place.id, place.coordinate, suggestion))
                                 updated++
                             scanned++
                             kotlinx.coroutines.delay(900L)
                         }
-                        placeEnrichmentNote =
-                            "查詢 $scanned 筆，補齊 $updated 筆；未取得的資料保持原狀"
+                        placeEnrichmentNote = SavedPlaceMetadataPolicy.resultMessage(scanned, updated,
+                            selectedId?.let { id -> prefs.places().find { it.id == id } })
                     } catch (e: Exception) {
                         placeEnrichmentNote = "查詢中斷：${e.message ?: "網路不可用"}"
                     } finally {

@@ -332,12 +332,14 @@ fun CoordinateTopBar(
     value: String,
     onValueChange: (String) -> Unit,
     onTeleport: () -> Unit,
-    onHome: () -> Unit,
+    onToggleOverlay: () -> Unit,
+    overlayVisible: Boolean,
     onFavourites: () -> Unit,
     teleportEnabled: Boolean = true,
     dismissEditingToken: Int = 0,
     editingBlocked: Boolean = false,
     modeTitle: String = "瞬移",
+    routeHint: String,
     dark: Boolean,
     modifier: Modifier = Modifier,
     backdrop: Bitmap? = null,
@@ -348,6 +350,7 @@ fun CoordinateTopBar(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val validDestination = remember(value) { com.naos.pikminbee.domain.Coordinate.parseCombined(value) != null }
     val showingEditor = editor.showField(teleportEnabled, editingBlocked)
 
     fun dismissEditor() {
@@ -384,12 +387,12 @@ fun CoordinateTopBar(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             IconButton(
-                onClick = { dismissEditor(); onHome() },
+                onClick = { dismissEditor(); onToggleOverlay() },
                 modifier = Modifier.size(46.dp)
-                    .semantics { contentDescription = "回到目前定位並收起選單" },
-            ) { NaosBeeHomeIcon(palette.accent) }
+                    .semantics { contentDescription = if (overlayVisible) "隱藏懸浮控制" else "開啟懸浮控制" },
+            ) { NaosBeeHomeIcon(if (overlayVisible) palette.accent else palette.ink) }
             Column(Modifier.weight(1f)) {
-                Text(if (teleportEnabled) "瞬移 · 選取座標" else "$modeTitle · 地圖選點",
+                Text(modeTitle,
                     fontSize = 11.sp, color = palette.muted)
                 if (showingEditor) {
                     BasicTextField(
@@ -411,25 +414,22 @@ fun CoordinateTopBar(
                             fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             color = palette.ink,
                         ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = {
-                            dismissEditor()
-                            onTeleport()
-                        }),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { dismissEditor() }),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(palette.accent),
                     )
                 } else {
                     // Never mount a focusable field while merely viewing the map.
                     Text(
-                        text = value.ifEmpty {
-                            if (teleportEnabled) "點地圖選取座標" else "點地圖選擇位置"
-                        },
+                        text = if (teleportEnabled) (com.naos.pikminbee.domain.Coordinate.parseCombined(value)?.let {
+                            "%.4f, %.4f".format(java.util.Locale.US, it.latitude, it.longitude)
+                        } ?: value.ifEmpty { "點地圖選取座標" }) else routeHint,
                         color = if (value.isEmpty()) palette.muted else palette.ink,
                         fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth()
                             .semantics {
-                                contentDescription = "目前選取座標：" + value.ifEmpty { "尚未選取" }
+                                if (teleportEnabled) contentDescription = "目前選取座標：" + value.ifEmpty { "尚未選取" }
                             },
                     )
                 }
@@ -454,16 +454,17 @@ fun CoordinateTopBar(
             if (teleportEnabled) {
                 Box(
                     modifier = Modifier.size(width = 48.dp, height = 47.dp)
-                        .clip(RoundedCornerShape(14.dp)).background(palette.accent),
+                        .clip(RoundedCornerShape(14.dp)).background(if (validDestination) palette.accent else palette.soft),
                     contentAlignment = Alignment.Center,
                 ) {
                     IconButton(
+                        enabled = validDestination,
                         onClick = { dismissEditor(); onTeleport() },
                         modifier = Modifier.matchParentSize()
                             .semantics { contentDescription = "瞬移到所選座標" },
                     ) {
-                        Text("↗", fontSize = 24.sp, fontWeight = FontWeight.SemiBold,
-                            color = palette.onAccent)
+                        Text(if (validDestination) "瞬移" else "↗", fontSize = if (validDestination) 14.sp else 24.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (validDestination) palette.onAccent else palette.muted)
                     }
                 }
             }

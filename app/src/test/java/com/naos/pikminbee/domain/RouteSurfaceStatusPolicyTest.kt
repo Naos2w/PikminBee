@@ -71,7 +71,7 @@ class RouteSurfaceStatusPolicyTest {
         assertEquals("懸浮控制已關閉",
             RouteSurfaceStatusPolicy.afterOverlayChange(
                 "待命", WalkPhase.IDLE, null, false, false))
-        assertEquals("懸浮蜜蜂已開啟 · 可操作路徑",
+        assertEquals("懸浮蜜蜂已開啟 · 可操作路線",
             RouteSurfaceStatusPolicy.afterOverlayChange(
                 "模擬位置停留中", WalkPhase.IDLE, null, true, true))
         assertEquals("懸浮控制已關閉 · 模擬定位保持",

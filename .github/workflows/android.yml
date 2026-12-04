@@ -69,7 +69,12 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_lan_network_baseline.py'
           node --test scripts/test_web_poll_capture.mjs
       - name: Verify map and shared coordinate formats
-        run: node --test scripts/test_map_ui_policy.mjs scripts/test_coordinate_formats.mjs
+        run: node --test scripts/test_map_ui_policy.mjs scripts/test_coordinate_formats.mjs scripts/test_restore_real_focus.mjs
+      - name: Verify offline responsive Web layout
+        run: |
+          export PIKMINBEE_CHROME="$(command -v google-chrome)"
+          test -n "$PIKMINBEE_CHROME"
+          node scripts/test_lan_help_layout.mjs
       - name: Verify source (no APK packaging)
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain
       - name: Restore private, fixed UAT signing key

@@ -166,7 +166,6 @@ body[data-mode="route"]:has(#routehint) .maplibregl-popup .waypoint-reselect{mar
 .help-details summary,.advanced-details summary{font-size:12px;color:var(--sub);cursor:pointer;min-height:40px;padding:8px 0}
 .help-details p{margin:2px 0 0;font-size:12px;color:var(--sub)}
 .advanced-details{margin:7px 0}
-.eyebrow{display:block;color:var(--subtle);font-size:10px;font-weight:700;letter-spacing:.12em;margin-bottom:3px}
 .control-title{display:flex;justify-content:space-between;align-items:start}
 .motion-title{margin-top:14px}
 .motion-controls button{font-weight:700}
@@ -263,6 +262,12 @@ body.remote-active[data-mode="settings"]:not([data-device="mobile"]) #control-pa
 .saved-card .row{margin:0}
 .saved-card small{color:var(--sub);font-size:12px}
 .saved-card button{min-height:42px}
+.saved-card.saved-route-card{grid-template-columns:minmax(0,1fr) auto 44px;align-items:start}
+.saved-route-info{align-self:center;display:grid;gap:3px;overflow-wrap:anywhere}
+.saved-route-card details{display:contents}
+.saved-route-card summary{display:grid;place-items:center;min-height:44px;cursor:pointer;font-size:22px;list-style:none}
+.saved-route-card summary::-webkit-details-marker{display:none}
+.saved-route-actions{grid-column:1/-1;display:flex;gap:6px;justify-content:flex-end}
 .saved-dialog .saved-editor{flex-shrink:0;max-height:35svh;overflow-y:auto}
 .saved-dialog .saved-editor label{font-size:12px}
 .saved-dialog #saved-enrich-status{font-size:12px;margin:0}
@@ -421,7 +426,6 @@ body.remote-active #control-panel .control-title{
 body.remote-active #control-panel .control-title>div{flex:1 1 auto;min-width:0}
 body.remote-active #control-panel #mode-panel-title{font-size:18px;margin:0;line-height:1.25;overflow-wrap:anywhere}
 body.remote-active #mode-help{flex:0 0 44px;min-height:44px}
-body.remote-active #control-panel .eyebrow{display:none}
 body.remote-active #panel-toggle{
   display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;min-height:44px;
   border-radius:9px;font-size:18px;padding:0;background:var(--surface)
@@ -444,6 +448,11 @@ body.remote-active:not([data-device="mobile"]) #control-panel[data-panel="closed
   width:100%;height:100%;min-height:0;border:0;border-radius:12px
 }
 body.remote-active:not([data-device="mobile"]) #control-panel[data-panel="closed"] #panel-toggle:focus-visible{outline-offset:-4px}
+.route-actions{display:none}
+body.remote-active[data-mode="route"] .route-actions{display:block}
+body.remote-active[data-mode="route"]:not([data-device="mobile"]) #control-panel[data-panel="open"] .route-actions{
+  position:sticky;bottom:-14px;z-index:1;background:var(--surface);padding:4px 0 8px;border-top:1px solid var(--line)
+}
 body.remote-active #control-panel input#coordinate{width:100%;font-variant-numeric:tabular-nums;min-height:44px}
 body.remote-active #control-panel .row>button{min-height:44px}
 body.remote-active:not([data-mode="route"]) #control-panel #progress,
@@ -493,7 +502,7 @@ body.remote-active .route-origin-pin{z-index:1}
 }
 body.remote-active[data-device="mobile"] .page{
   --gap:6px;--left:calc(8px + env(safe-area-inset-left));--right:calc(8px + env(safe-area-inset-right));
-  --top:calc(8px + env(safe-area-inset-top));--bottom:calc(24px + env(safe-area-inset-bottom));
+  --top:calc(8px + env(safe-area-inset-top));--bottom:calc(max(24px,var(--attribution-height,0px) + 4px) + env(safe-area-inset-bottom));
   --head-height:64px;--head-width:296px;--tool-size:44px;--tools-height:190px;
   --nav-height:64px;--tools-bottom:calc(var(--bottom) + var(--nav-height) + var(--gap));
   --position-width:242px;--sheet-safe-top:calc(var(--top) + var(--head-height) + 128px)
@@ -598,6 +607,64 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
 .renewal-notice{position:fixed;z-index:47;top:calc(156px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(360px,calc(100vw - 24px));padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
 .renewal-notice strong{font-size:15px}.renewal-notice p{margin:8px 0;color:var(--sub);font-size:13px;line-height:1.45}.renewal-notice .row{margin:0}
 
+
+/* One bounded flow column prevents independent overlays from covering each
+   other. The map and its separate tools retain their original positions. */
+.map-status-stack{display:contents}
+body.remote-active .map-status-stack{
+  position:fixed;z-index:32;
+  left:calc(var(--left) + var(--rail-width) + var(--gap));
+  top:calc(var(--top) + var(--head-height) + var(--gap));
+  width:var(--position-width);
+  max-height:calc(100dvh - var(--top) - var(--head-height) - var(--gap) - var(--bottom));
+  display:flex;flex-direction:column;gap:var(--gap);overflow:auto;
+  overscroll-behavior:contain
+}
+body.remote-active .map-status-stack #map-locations,
+body.remote-active .map-status-stack #compact-walk-controls:not(.hidden),
+body.remote-active .map-status-stack #message:not(:empty),
+body.remote-active .map-status-stack #route-arrival-notice{
+  position:static;inset:auto;transform:none;width:100%;max-width:none;margin:0;flex:none
+}
+body.remote-active .map-status-stack #map-locations[open]{
+  display:flex;flex-direction:column;min-height:54px;flex:0 1 auto;overflow:hidden
+}
+body.remote-active .map-status-stack #map-locations summary{flex:none}
+body.remote-active .map-status-stack .location-details{
+  position:static;inset:auto;width:100%;min-height:0;
+  max-height:min(25dvh,220px);overflow:auto;overscroll-behavior:contain;
+  border:0;border-top:1px solid var(--line);border-radius:0 0 13px 13px;box-shadow:none
+}
+body.remote-active .map-status-stack #compact-walk-controls .row{
+  flex-wrap:wrap;width:100%
+}
+body.remote-active .map-status-stack #compact-walk-controls .row button{
+  flex:1 1 0;min-width:0;min-height:44px
+}
+body.remote-active .map-status-stack #route-arrival-notice{padding:9px;gap:8px}
+body.remote-active[data-device="mobile"] .page{
+  --status-stack-top:calc(var(--top) + var(--head-height) + var(--gap));
+  --status-stack-limit:min(40dvh, max(100px,calc(100dvh - var(--status-stack-top) - var(--tools-bottom) - 48px - 2*var(--gap))));
+  --status-stack-budget:min(64px,var(--status-stack-limit));
+  --sheet-safe-top:calc(var(--status-stack-top) + var(--status-stack-budget) + var(--gap))
+}
+body.remote-active[data-device="mobile"].has-compact-walk .page{
+  --status-stack-budget:min(150px,var(--status-stack-limit));
+  --sheet-safe-top:calc(var(--status-stack-top) + var(--status-stack-budget) + var(--gap))
+}
+body.remote-active[data-device="mobile"] .page:has(#map-locations[open],#message:not(:empty),#route-arrival-notice:not(.hidden)){
+  --status-stack-budget:var(--status-stack-limit);
+  --sheet-safe-top:calc(var(--status-stack-top) + var(--status-stack-budget) + var(--gap))
+}
+body.remote-active[data-device="mobile"] .map-status-stack{
+  left:var(--left);top:var(--status-stack-top);
+  width:min(var(--position-width),calc(100vw - var(--left) - var(--right) - var(--tool-size) - var(--gap)));
+  max-height:var(--status-stack-budget)
+}
+body.remote-active[data-device="mobile"] .map-status-stack .location-details{
+  max-height:min(22dvh,180px)
+}
+
 </style>
 </head>
 <body>
@@ -615,20 +682,20 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
 </header>
 <section class="glass" id="pairbox">
  <h2>連結你的 PikminBee 手機</h2>
- <p class="muted">手機設定 → 電腦遠端控制 → 開啟。電腦與手機連接至同一可互通私人區網，在此輸入手機顯示的六位數配對碼，並由手機核准。</p>
+ <p class="muted">在手機的「設定 → 電腦遙控」開啟控制。輸入手機顯示的配對碼，再回手機核准。</p>
  <div class="inline"><input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="六位數配對碼" aria-label="六位數配對碼">
  <button class="primary" id="connect">要求配對</button></div>
- <div class="hint">只使用可信任的私人區網。HTTP 尚未加密，不要從網際網路公開手機連接埠。關閉手機上的控制開關，連線即撤銷。</div>
+ <div class="hint">兩台裝置須在同一個可信任的私人區網。HTTP 未加密，請勿公開手機連接埠。</div>
  <div id="pairmessage" aria-live="polite"></div>
 </section>
 <div class="layout" id="controls">
- <nav class="tabs" aria-label="PikminBee 瞬移、路徑與設定">
+ <nav class="tabs" aria-label="PikminBee 瞬移、路線與設定">
   <button type="button" id="mode-teleport" class="mode-active" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s7-5.2 7-12a7 7 0 0 0-14 0c0 6.8 7 12 7 12Z"/><circle cx="12" cy="9" r="2.5"/></svg><span>瞬移</span></button>
-  <button type="button" id="mode-route" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h5a5 5 0 0 0 5-5V8M6 16V5h6"/></svg><span>路徑</span></button>
+  <button type="button" id="mode-route" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h5a5 5 0 0 0 5-5V8M6 16V5h6"/></svg><span>路線</span></button>
   <button type="button" id="mode-settings" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M9.5 2.8l.6 2a8 8 0 0 1 3.8 0l.6-2 2.3 1.3-.7 2a8 8 0 0 1 1.9 3.2l2.1.5v2.5l-2.1.5a8 8 0 0 1-1.9 3.2l.7 2-2.3 1.3-.6-2a8 8 0 0 1-3.8 0l-.6 2-2.3-1.3.7-2a8 8 0 0 1-1.9-3.2l-2.1-.5V9.8l2.1-.5a8 8 0 0 1 1.9-3.2l-.7-2z"/></svg><span>設定</span></button>
  </nav>
 <section class="glass map-panel" id="map-panel">
- <div class="map-header">
+ <div class="map-status-stack">
   <details id="map-locations" class="map-locations">
   <summary aria-label="目前位置及詳細 GPS 資訊">
    <span class="position-summary-icon" id="current-position-icon" data-mode="unknown" aria-hidden="true"></span>
@@ -641,6 +708,24 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
    <small class="muted">查看位置只移動地圖。恢復真實 GPS 是獨立操作；歷史真實位置不是即時 GPS。</small>
   </div>
  </details>
+ <button id="add-map-selection" type="button" class="primary hidden">＋ 加入路點</button>
+ <section id="compact-walk-controls" class="compact-walk hidden"
+ aria-label="行走時固定顯示的暫停、繼續及停止操作" aria-live="polite">
+ <div class="compact-walk-summary" id="compact-walk-summary">行走中 · 本次估算 0 步</div>
+ <div class="row">
+  <button id="compact-pause" type="button">暫停</button>
+  <button id="compact-resume" type="button">繼續</button>
+  <button id="compact-stop" type="button" class="danger">停止</button>
+ </div>
+</section>
+<div id="route-arrival-notice" class="route-arrival-notice hidden" role="status" aria-live="polite">
+ <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+ <div class="arrival-copy"><strong>路線已完成</strong><small id="route-arrival-detail">手機已確認抵達終點</small></div>
+ <button id="route-arrival-dismiss" type="button" aria-label="關閉路線完成通知">×</button>
+</div>
+ <div id="message" role="status" aria-live="polite"></div>
+ </div>
+ <div class="map-header">
   <span id="map-status" data-state="loading" role="status" aria-live="polite">載入中</span>
   <button type="button" id="show-saved" title="開啟收藏" aria-label="開啟收藏地點與路線"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></svg><span class="tool-text">收藏</span></button>
   <div class="map-quick-tools" aria-label="地圖快捷操作">
@@ -658,15 +743,6 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
  <div id="mobile-overview" class="mobile-overview" aria-live="polite">
   <strong id="mobile-state">手機待命</strong><span id="mobile-steps">本次估算 0 步</span>
  </div>
- <section id="compact-walk-controls" class="compact-walk hidden"
- aria-label="行走時固定顯示的暫停、繼續及停止操作" aria-live="polite">
- <div class="compact-walk-summary" id="compact-walk-summary">行走中 · 本次估算 0 步</div>
- <div class="row">
-  <button id="compact-pause" type="button">暫停</button>
-  <button id="compact-resume" type="button">繼續</button>
-  <button id="compact-stop" type="button" class="danger">停止</button>
- </div>
-</section>
  <div id="map-wrap">
   <div id="map" aria-label="點地圖選座標，右鍵顯示目前模式的操作；變更測試位置仍需確認"></div>
   <div id="map-warning" class="map-alert hidden" role="alert" aria-live="polite">
@@ -677,10 +753,9 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
   </div>
  </div>
 
- <div id="message" role="status" aria-live="polite"></div>
  <details class="help-details">
   <summary>地圖操作說明</summary>
-  <p>選位置不會自動瞬移或開始行走。桌面地圖按右鍵可顯示目前模式的操作：瞬移至此仍需原有確認，路徑模式可加入路點。底圖由 OpenFreeMap 提供，需要手機與瀏覽器可連線到圖磚服務；地圖失敗時仍可在控制區輸入經緯度。</p>
+  <p>選位置不會自動瞬移或開始行走。桌面地圖按右鍵可顯示目前模式的操作：瞬移至此仍需原有確認，路線模式可加入路點。底圖由 OpenFreeMap 提供，需要手機與瀏覽器可連線到圖磚服務；地圖失敗時仍可在控制區輸入經緯度。</p>
   <p>座標支援十進位 DD（25.033, 121.5654）、度分秒 DMS（25°01′58.8″N 121°33′55.44″E）、度與小數分 DDM（25°1.980′N 121°33.924′E）。DMS/DDM 必須標示 N/S、E/W。</p>
  </details>
 </section>
@@ -690,7 +765,7 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
   <span id="sheet-summary">瞬移 · 向上展開控制</span>
  </button>
  <div class="control-title">
-  <div><span class="eyebrow">ANDROID · REMOTE</span><h2 id="mode-panel-title">瞬移</h2></div>
+  <div><h2 id="mode-panel-title">瞬移</h2></div>
   <button type="button" id="mode-help" class="mode-help-button" aria-label="目前模式操作說明">?</button>
   <button type="button" id="panel-toggle" aria-label="收合或展開右側控制面板" aria-expanded="false">❮</button>
  </div>
@@ -746,13 +821,11 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
   <div class="sub">虛線為路點順序。</div>
   <div id="routehint" class="sub" role="status" aria-live="polite">選擇起點及目的地，先規劃道路再開始。</div>
   <div class="row"><button id="add">＋ 加入路點</button><button id="undo" aria-label="撤銷上一點" title="撤銷上一點">↶</button><button id="clear" aria-label="清除全部" title="清除全部"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16 M9 3h6 M6 6l1.5 14h9L18 6 M10 10v6 M14 10v6"/></svg></button></div>
-  <div class="row"><button id="plan" class="primary">① 規劃並預覽道路</button><button id="cancel-plan" class="hidden" type="button">取消規劃</button></div>
   <div id="previewinfo" class="hint hidden" aria-live="polite"></div>
   <label id="snapconfirmrow" class="hint warning hidden">
    <input type="checkbox" id="confirm-snap" style="width:auto;min-height:0;margin-right:7px">
    我已確認地圖上的道路吸附位置與偏移距離
   </label>
-  <div class="row"><button id="start" class="primary" disabled>② 確認開始行走</button></div>
  </div>
  <section id="web-settings" class="hidden" aria-label="Web 控制設定">
    <label id="web-theme-label">介面外觀</label>
@@ -772,6 +845,10 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
  <h2 class="motion-title">行走操作</h2>
  <div id="motion-controls" class="row motion-controls" aria-label="行走控制"><button id="pause">暫停</button><button id="resume">繼續</button><button class="danger" id="stop">停止</button></div>
  <div class="hint">開始前必須先預覽路線。暫停與停止都由 Android App 執行；網頁斷線不會自動停止路線。GPS 模擬仍需在手機授予系統權限。</div>
+ <div class="route-actions">
+  <div class="row"><button id="plan" class="primary">規劃路線</button><button id="cancel-plan" class="hidden" type="button">取消規劃</button></div>
+  <div class="row"><button id="start" class="primary" disabled>確認開始行走</button></div>
+ </div>
 </section>
 </div>
 
@@ -814,11 +891,6 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
    <button id="map-context-view" type="button" class="hidden"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg><span>地圖移至此處</span></button>
    <button id="map-context-origin" type="button" class="hidden"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12z"/><circle cx="12" cy="9" r="2"/></svg><span>設為路線起點</span></button>
   </div>
-<div id="route-arrival-notice" class="route-arrival-notice hidden" role="status" aria-live="polite">
- <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
- <div class="arrival-copy"><strong>路徑已完成</strong><small id="route-arrival-detail">手機已確認抵達終點</small></div>
- <button id="route-arrival-dismiss" type="button" aria-label="關閉路徑完成通知">×</button>
-</div>
 <section id="renewal-notice" class="renewal-notice hidden" role="alertdialog" aria-modal="false" aria-labelledby="renewal-title" aria-describedby="renewal-countdown">
  <strong id="renewal-title">連線授權即將到期</strong>
  <p id="renewal-countdown" role="status" aria-live="polite"></p>

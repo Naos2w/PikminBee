@@ -9,8 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.OutlinedButton
@@ -50,7 +51,6 @@ fun WifiControlPanel(
     val lan by LanStatus.display.collectAsState()
     var confirmRealShare by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text("電腦網頁控制", fontWeight = FontWeight.SemiBold, color = foreground)
         Text(lan.connection.label + if (lan.connection.hasSession)
             " · 剩餘 " + lan.connection.countdown else "",
             color = foreground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -86,7 +86,7 @@ fun WifiControlPanel(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("網址：${lan.address}", color = foreground, fontSize = 12.sp,
                     modifier = Modifier.weight(1f))
-                TextButton(onClick = {
+                IconButton(modifier = Modifier.size(48.dp).semantics { contentDescription = "複製控制網址" }, onClick = {
                     val clipboard = context.getSystemService(ClipboardManager::class.java)
                     clipboard.setPrimaryClip(ClipData.newPlainText("PikminBee URL", lan.address))
                     onMessage("已複製 Wi-Fi 控制網址")
@@ -102,8 +102,6 @@ fun WifiControlPanel(
                             size = Size(unit * .62f, unit * .62f),
                             cornerRadius = radius, style = stroke)
                     }
-                    Spacer(Modifier.width(4.dp))
-                    Text("複製", fontSize = 12.sp, color = foreground)
                 }
             }
             if (lan.connection.showPin) Text("配對碼：${lan.pairingPin}", color = foreground,
@@ -155,8 +153,9 @@ fun WifiControlPanel(
                 }, modifier = Modifier.fillMaxWidth()) { Text("拒絕") }
             }
         }
-        Text(lan.note, color = muted, fontSize = 12.sp)
-        Text("使用電腦瀏覽器開啟上方網址，輸入配對碼後由手機核准。HTTP 未加密，請勿公開 8765 連接埠。",
+        if (lan.note.isNotBlank()) Text(lan.note, color = muted, fontSize = 12.sp)
+        Text(if (lan.active) "在電腦輸入上方網址和配對碼，再回手機核准。請使用私人 Wi-Fi，勿公開 8765 連接埠。"
+            else "請在可信任的私人 Wi-Fi 使用。HTTP 連線未加密。",
             color = muted, fontSize = 11.sp)
     }
     if (confirmRealShare) {

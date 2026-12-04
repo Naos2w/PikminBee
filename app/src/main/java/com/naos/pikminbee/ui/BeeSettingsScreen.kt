@@ -2,6 +2,8 @@ package com.naos.pikminbee.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -104,14 +106,16 @@ fun BeeSettingsScreen(
         if (customOpen) customValue = WalkSpeedProfile.number(defaultSpeed.fixedKmh)
     }
     val installed = InstalledAppVersion.read(LocalContext.current)
-    val titles = mapOf("route" to "進階路徑設定",
-        "gps" to "GPS 測試", "overlay" to "懸浮控制教學", "wifi" to "Wi-Fi 控制",
+    val titles = mapOf("route" to "估計步幅",
+        "gps" to "模擬定位漂移", "overlay" to "懸浮控制教學", "wifi" to "電腦遙控",
         "permission" to "權限", "health" to "步數與健康")
+    val overviewScroll = rememberScrollState()
+    val pageScroll = androidx.compose.runtime.key(section) { rememberScrollState() }
     BackHandler(enabled = section != null) { section = null }
     Column(
         Modifier.fillMaxSize().background(palette.bg)
             .statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(if (section == null) overviewScroll else pageScroll)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -173,16 +177,26 @@ fun BeeSettingsScreen(
                     }
                     if (customOpen) {
                         val valid = WalkSpeedProfile.tryFixed(customValue)
+                        val min = WalkSpeedProfile.number(WalkSpeedProfile.MIN_KMH)
+                        val max = WalkSpeedProfile.number(WalkSpeedProfile.MAX_KMH)
+                        val value = customValue.trim().toDoubleOrNull()
+                        val hint = when {
+                            valid != null -> "範圍 $min–$max km/h"
+                            customValue.isBlank() -> "請輸入速度（$min–$max km/h）"
+                            value == null || !value.isFinite() -> "請輸入有效數字（$min–$max km/h）"
+                            value < WalkSpeedProfile.MIN_KMH -> "低於下限 $min km/h，請調高後儲存"
+                            else -> "超過上限 $max km/h，請調低後儲存"
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedTextField(value = customValue, onValueChange = { customValue = it },
-                                label = { Text("km/h") }, singleLine = true,
+                                label = { Text("自訂速度（km/h）") }, singleLine = true,
+                                supportingText = { Text(hint) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 isError = valid == null, modifier = Modifier.weight(1f))
                             TextButton(enabled = valid != null, onClick = {
                                 valid?.let { onDefaultSpeed(it) }
                             }) { Text("儲存") }
                         }
-                        if (valid == null) Text("請輸入有效速度", color = palette.muted, fontSize = 12.sp)
                     }
                     Text("下次啟動 App：${defaultSpeed.display}", color = muted, fontSize = 12.sp)
                 }
@@ -191,13 +205,17 @@ fun BeeSettingsScreen(
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 color = palette.surface) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(value = overlayVisible, role = Role.Switch, onValueChange = { onOverlay() }),
+                        verticalAlignment = Alignment.CenterVertically) {
                         Text("懸浮控制", modifier = Modifier.weight(1f), color = foreground)
-                        Switch(checked = overlayVisible, onCheckedChange = { onOverlay() })
+                        Switch(checked = overlayVisible, onCheckedChange = null)
                     }
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(value = overlayHoldHints, role = Role.Switch, onValueChange = onOverlayHoldHints),
+                        verticalAlignment = Alignment.CenterVertically) {
                         Text("長按圖示提示", modifier = Modifier.weight(1f), color = foreground)
-                        Switch(checked = overlayHoldHints, onCheckedChange = onOverlayHoldHints)
+                        Switch(checked = overlayHoldHints, onCheckedChange = null)
                     }
                     if (statusMessage.contains("懸浮") || statusMessage.contains("授權")) {
                         Text(statusMessage, color = muted, fontSize = 12.sp)
@@ -205,9 +223,9 @@ fun BeeSettingsScreen(
                 }
             }
             val rows = listOf(
-                Triple("route", NaosActionGlyph.SPEED, "步幅"),
-                Triple("gps", NaosActionGlyph.REAL_GPS, if (mockActive) "模擬定位中" else "真實定位"),
-                Triple("overlay", NaosActionGlyph.MORE, "教學"),
+                Triple("route", NaosActionGlyph.SPEED, "%.1f".format(java.util.Locale.US, virtualStrideMetres * 100).removeSuffix(".0") + " 公分"),
+                Triple("gps", NaosActionGlyph.REAL_GPS, if (mockGpsJitterLevel == MockGpsJitterLevel.OFF) "關閉" else "${mockGpsJitterLevel.metres} 公尺"),
+                Triple("overlay", NaosActionGlyph.MORE, ""),
                 Triple("wifi", NaosActionGlyph.WIFI, lan.connection.label),
                 Triple("permission", NaosActionGlyph.STEPS, ""),
                 Triple("health", NaosActionGlyph.STEPS, "Health Connect"),
@@ -246,16 +264,13 @@ fun BeeSettingsScreen(
                 VirtualStrideEditor(
                     strideMetres = virtualStrideMetres,
                     onApply = onVirtualStrideMetres,
-                    onMessage = onMessage,
                     muted = muted,
                 )
 
                     }
                     "gps" -> {
-                Text("模擬定位微幅漂移 · 測試用",
+                Text("漂移範圍",
                     fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = foreground)
-                Text("只讓模擬 GPS 回報座標有小幅波動，不改路線、步數或真實 GPS；預設關閉。",
-                    fontSize = 12.sp, color = muted)
                 androidx.compose.foundation.layout.FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -277,16 +292,14 @@ fun BeeSettingsScreen(
 
                     }
                     "overlay" -> {
-                Text("懸浮控制教學", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(value = overlayGuideEnabled, role = Role.Switch, onValueChange = onOverlayGuideEnabled),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("首次開啟顯示教學", color = foreground, fontSize = 14.sp)
-                    }
-                    Switch(checked = overlayGuideEnabled, onCheckedChange = onOverlayGuideEnabled)
+                    Text("首次開啟顯示教學", modifier = Modifier.weight(1f), color = foreground, fontSize = 14.sp)
+                    Switch(checked = overlayGuideEnabled, onCheckedChange = null)
                 }
                 TextButton(onClick = onReplayOverlayGuide) {
-                    Text("查看懸浮控制操作說明")
+                    Text("重看教學")
                 }
 
                     }
@@ -320,9 +333,9 @@ fun BeeSettingsScreen(
         title = { Text("設定說明") },
         text = { Text(when (section) {
             "map" -> "選擇地圖與介面主題，設定保存在手機。"
-            "route" -> "設定預設速度及估算步幅；路徑仍須先預覽才能開始。"
-            "gps" -> "僅供授權測試；不改變真實 GPS 或既有路徑。"
-            "overlay" -> "懸浮只提供快捷控制；關閉視窗不停止路徑或 Wi-Fi。"
+            "route" -> "步幅用來估算下一次虛擬行走的步數。"
+            "gps" -> "只調整模擬 GPS 回報座標的波動幅度。路線、步數與真實 GPS 維持原值。"
+            "overlay" -> "懸浮只提供快捷控制；關閉視窗不停止路線或 Wi-Fi。"
             "wifi" -> "只在可信私人 Wi-Fi 開啟，電腦輸入配對碼後須由手機核准。HTTP 未加密，勿公開連接埠。"
             "permission" -> "Android 定位與背景權限需由你明確授權，可隨時撤銷。"
             "health" -> "今日步數讀取、實際感測器計步、真實步數同步及懸浮統計可獨立管理。路線估算依 Health Connect 系統寫入權限，行走時自動分段同步（手動估算紀錄），健康資料不傳送至 Web。"

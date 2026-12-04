@@ -33,7 +33,7 @@ try{
   const cases=[
     [2560,1440,"desktop"],[1920,1080,"desktop"],[1366,768,"desktop"],
     [1440,540,"desktop"],[1024,768,"tablet"],[800,480,"tablet"],
-    [690,920,"tablet"],[390,844,"mobile"],[320,720,"mobile"]
+    [690,920,"tablet"],[760,390,"tablet"],[1280,720,"desktop"],[419,800,"mobile"],[390,844,"mobile"],[320,720,"mobile"]
   ];
   const states=[];
   const inspect=()=>evaluate(`(()=>{
@@ -77,11 +77,80 @@ try{
     if(kind!=="mobile"){
       assert.ok(open.toggle.visible&&open.toggle.hit&&inside(open.toggle,open.panel),label+": collapse button remains clickable");
       assert.ok(open.help.right<=open.toggle.left-2,label+": distinct help and collapse targets");
+      const planReachable=await evaluate(`(()=>{
+        const route=document.getElementById("route-panel");
+        route.classList.remove("hidden");
+        const panel=document.getElementById("control-panel");
+        panel.scrollTop=0;
+        const plan=document.getElementById("plan"), r=plan.getBoundingClientRect();
+        return plan.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)) &&
+          r.top>=panel.querySelector(".control-title").getBoundingClientRect().bottom;
+      })()`);
+      assert.ok(planReachable,label+": route planning reachable before scrolling");
       assert.ok(open.title.right<=open.help.left+1,label+": title does not overlap help");
     }
     assert.equal(open.horizontalOverflow,false,label+": expanded panel has no horizontal overflow");
     assert.deepEqual(open.map,closed.map,label+": map canvas unchanged");
-    states.push({viewport:label,collapsed:"pass",expanded:"pass",map:"unchanged"});
+    // Synthetic GPS details + route status. No device or real location.
+    for (const theme of ["light","dark"]) {
+      for (const expanded of [false,true]) {
+        const geometry=await evaluate(`(()=>{
+          document.documentElement.dataset.webTheme=${JSON.stringify(theme)};
+          const p=document.querySelector("#control-panel");
+          p.dataset.panel=${JSON.stringify(expanded?"open":"closed")};
+          p.dataset.sheet=${JSON.stringify(expanded?"expanded":"collapsed")};
+          const location=document.getElementById("map-locations");
+          location.open=true;
+          const walk=document.getElementById("compact-walk-controls");
+          walk.classList.remove("hidden");
+          document.body.classList.add("has-compact-walk");
+          document.getElementById("virtual-location-status").textContent="Synthetic status ".repeat(8);
+          document.getElementById("real-location-status").textContent="Synthetic details ".repeat(8);
+          const box=id=>{
+            const e=document.querySelector(id),r=e.getBoundingClientRect();
+            return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,
+              hit:e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};
+          };
+          return {gps:box(".location-details"),summary:box("#map-locations summary"),walk:box("#compact-walk-controls"),
+            panel:box("#control-panel"),tools:box(".map-quick-tools"),stop:box("#compact-stop")};
+        })()`);
+        const overlaps=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 &&
+          Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+        const context=label+" "+theme+" "+(expanded?"expanded":"collapsed");
+        assert.ok(!overlaps(geometry.gps,geometry.walk),context+": GPS details must not cover route status");
+        assert.ok(!overlaps(geometry.summary,geometry.walk),context+": summary must not cover route status");
+        assert.ok(!overlaps(geometry.walk,geometry.panel),context+": route status must not cover drawer/panel");
+        assert.ok(!overlaps(geometry.walk,geometry.tools),context+": route status must not cover map tools");
+        assert.ok(geometry.stop.hit,context+": stop control must be reachable");
+        if(kind!=="mobile") assert.ok(Math.abs(geometry.summary.left-geometry.walk.left)<2,context+": route status in left column");
+      }
+    }
+    // A completed route no longer needs the active controls. The existing
+    // notice must remain visible, dismissible and not cover the other panels.
+    for (const detailsOpen of [false,true]) {
+      const complete=await evaluate(`(()=>{
+        const gps=document.getElementById("map-locations");
+        gps.open=${JSON.stringify(detailsOpen)};
+        document.getElementById("compact-walk-controls").classList.add("hidden");
+        document.body.classList.remove("has-compact-walk");
+        const notice=document.getElementById("route-arrival-notice");
+        notice.classList.remove("hidden");
+        const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}};
+        const dismiss=document.getElementById("route-arrival-dismiss"),r=dismiss.getBoundingClientRect();
+        return {notice:rect(notice),gps:rect(gps),panel:rect(document.getElementById("control-panel")),
+          hit:dismiss.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};
+      })()`);
+      const overlap=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 &&
+        Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+      assert.ok(complete.hit,label+": arrival dismiss reachable");
+      assert.ok(!overlap(complete.notice,complete.gps),label+": arrival does not cover GPS");
+      assert.ok(!overlap(complete.notice,complete.panel),label+": arrival does not cover panel");
+    }
+    await evaluate(`document.getElementById("route-arrival-notice").classList.add("hidden")`);
+    await evaluate(`(()=>{document.getElementById("map-locations").open=false;
+      document.getElementById("compact-walk-controls").classList.add("hidden");
+      document.body.classList.remove("has-compact-walk");return true})()`);
+    states.push({viewport:label,collapsed:"pass",expanded:"pass",map:"unchanged",routeLayout:"pass"});
   }
   console.log(JSON.stringify(states,null,2));
   console.log("PASS: "+states.length+" viewport cases, collapsed/expanded layout and pointer hit targets.");

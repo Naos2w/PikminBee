@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,6 +23,7 @@ object ValhallaPlanner {
     private const val ENDPOINT = "https://valhalla1.openstreetmap.de/route"
     private const val OPTIMISE_ENDPOINT = "https://valhalla1.openstreetmap.de/optimized_route"
     private const val MAX_RESPONSE_BYTES = 3_000_000
+    private const val MAX_LOCATIONS_PER_REQUEST = 10
     // Valhalla may correlate a tap in a park or courtyard to the closest walkable edge.
     // Never silently choose an arbitrarily distant road.
     internal const val MAX_SNAP_METERS = 200.0
@@ -47,19 +49,78 @@ object ValhallaPlanner {
         val key = points.joinToString("|") {
             String.format(Locale.US, "%.6f,%.6f", it.latitude, it.longitude)
         }
+        checkWanted(isStillWanted)
         synchronized(cache) {
             cache[key]?.takeIf { System.currentTimeMillis() - it.first < 3_600_000L }?.second
         }?.let { return@withContext it }
-        ensureActive()
+        val result = planSections(points, isStillWanted) { section, offset ->
+            requestSection(section, offset, isStillWanted)
+        }
+        synchronized(cache) {
+            cache[key] = System.currentTimeMillis() to result
+            while (cache.size > 8) cache.remove(cache.keys.first())
+        }
+        result
+    }
+
+    private suspend fun checkWanted(isStillWanted: () -> Boolean) {
+        currentCoroutineContext().ensureActive()
         if (!isStillWanted()) throw CancellationException("規劃已取消")
+    }
+
+    internal suspend fun planSections(
+        points: List<Coordinate>, isStillWanted: () -> Boolean,
+        fetch: suspend (List<Coordinate>, Int) -> RoadPlan,
+    ): RoadPlan {
+        val geometry = ArrayList<Coordinate>()
+        val offsets = MutableList(points.size) { 0.0 }
+        for (start in 0 until points.lastIndex step (MAX_LOCATIONS_PER_REQUEST - 1)) {
+            checkWanted(isStillWanted)
+            val end = minOf(start + MAX_LOCATIONS_PER_REQUEST, points.size)
+            // Continue on the road reached by the preceding request. Correlating the
+            // original tap twice can select opposite sides of a divided street.
+            val anchors = if (start == 0) points.subList(start, end)
+                else listOf(geometry.last()) + points.subList(start + 1, end)
+            val section = try {
+                fetch(anchors, start)
+            } catch (failure: RouteException) {
+                if (points.size <= MAX_LOCATIONS_PER_REQUEST) throw failure
+                val from = if (start == 0) "起點" else "路點 $start"
+                throw RouteException("$from 到路點 ${end - 1}：${failure.message}", failure.retryable)
+            }
+            checkWanted(isStillWanted)
+            if (start == 0) geometry.addAll(section.geometry)
+            else {
+                // Both responses must meet on the same road. Never bridge a gap with a straight line.
+                if (WalkingGeometry.distanceMeters(geometry.last(), section.geometry.first()) > 0.30)
+                    throw RouteException("路點 $start 的兩段道路無法銜接，請將該點移到步道上再規劃")
+                geometry.addAll(section.geometry.drop(1))
+            }
+            if (geometry.size > 10_000) throw RouteException("路線節點過多，請縮短路線")
+            section.snapMetres.forEachIndexed { index, metres ->
+                offsets[start + index] = maxOf(offsets[start + index], metres)
+            }
+        }
+        return RoadPlan(geometry, offsets)
+    }
+
+    private suspend fun requestSection(
+        points: List<Coordinate>, offset: Int, isStillWanted: () -> Boolean,
+    ): RoadPlan {
         val locations = JSONArray()
-        points.forEach { point ->
-            locations.put(JSONObject().put("lat", point.latitude).put("lon", point.longitude)
-                .put("radius", MAX_SNAP_METERS.toInt()).put("rank_candidates", true))
+        points.forEachIndexed { index, point ->
+            val continuation = offset > 0 && index == 0
+            val location = JSONObject().put("lat", point.latitude).put("lon", point.longitude)
+                .put("radius", if (continuation) 1 else MAX_SNAP_METERS.toInt())
+                .put("rank_candidates", true)
+            if (continuation) location.put("node_snap_tolerance", 0)
+            locations.put(location)
         }
         val json = JSONObject().put("locations", locations)
             .put("costing", "pedestrian").put("directions_type", "none")
             .put("shape_format", "polyline6").put("units", "km").toString()
+        if (offset > 0) delay(2_000L)
+        checkWanted(isStillWanted)
         reserveRequest()
         val response = try {
             post(json)
@@ -68,19 +129,11 @@ object ValhallaPlanner {
             // One bounded retry for transient connection/server failures only.
             // Respect the existing rate limit and do not retry after cancellation.
             delay(2_500L)
-            ensureActive()
-            if (!isStillWanted()) throw CancellationException("規劃已取消")
+            checkWanted(isStillWanted)
             reserveRequest()
             post(json)
         }
-        ensureActive()
-        if (!isStillWanted()) throw CancellationException("規劃已取消")
-        val result = parseDetailedResponse(response, points)
-        synchronized(cache) {
-            cache[key] = System.currentTimeMillis() to result
-            while (cache.size > 8) cache.remove(cache.keys.first())
-        }
-        result
+        return parseDetailedResponse(response, points, offset)
     }
 
     /**
@@ -191,7 +244,7 @@ object ValhallaPlanner {
     fun parseResponse(response: String, stops: List<Coordinate>): List<Coordinate> =
         parseDetailedResponse(response, stops).geometry
 
-    fun parseDetailedResponse(response: String, stops: List<Coordinate>): RoadPlan {
+    fun parseDetailedResponse(response: String, stops: List<Coordinate>, offset: Int = 0): RoadPlan {
         val body = JSONObject(response)
         val legs = body.optJSONObject("trip")?.optJSONArray("legs")
             ?: throw RouteException("道路服務未提供完整路線")
@@ -200,11 +253,11 @@ object ValhallaPlanner {
         val snapDistances = MutableList(stops.size) { 0.0 }
         repeat(legs.length()) { leg ->
             val vertices = decodePolyline6(legs.getJSONObject(leg).optString("shape"))
-            if (vertices.size < 2) throw RouteException("第 ${leg + 1} 段路線缺少有效節點")
+            if (vertices.size < 2) throw RouteException("第 ${offset + leg + 1} 段路線缺少有效節點")
             val snapStart = WalkingGeometry.distanceMeters(vertices.first(), stops[leg])
             val snapEnd = WalkingGeometry.distanceMeters(vertices.last(), stops[leg + 1])
             if (snapStart > MAX_SNAP_METERS || snapEnd > MAX_SNAP_METERS) {
-                val invalidAnchor = if (snapStart > MAX_SNAP_METERS) leg else leg + 1
+                val invalidAnchor = offset + if (snapStart > MAX_SNAP_METERS) leg else leg + 1
                 val label = if (invalidAnchor == 0) "起點" else "第 ${invalidAnchor} 個路點"
                 throw RouteException("$label 附近 200 公尺內找不到可步行道路，請稍微調整位置")
             }

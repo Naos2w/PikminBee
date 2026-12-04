@@ -1,6 +1,8 @@
 package com.naos.pikminbee.ui
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.RippleDrawable
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
@@ -84,13 +86,17 @@ internal class OverlayDetailWidgets(
         cornerRadius = dp(10).toFloat()
         setColor(if (selected) palette().accent.toArgb() else palette().soft.toArgb())
     }
+    private fun actionBackground(selected: Boolean): RippleDrawable {
+        val ink = if (selected) palette().onAccent else palette().ink
+        return RippleDrawable(ColorStateList.valueOf(ink.copy(alpha = .18f).toArgb()), background(selected), null)
+    }
     private fun paintButton(view: TextView) {
-        view.background = background(view.isSelected)
+        view.background = actionBackground(view.isSelected)
         view.setTextColor(if (view.isSelected) palette().onAccent.toArgb() else palette().ink.toArgb())
     }
     private fun paintIcon(view: ImageView, glyph: OverlayGlyph) {
         view.setImageDrawable(NaosOverlayActionIcon(glyph, palette().ink.toArgb(), dp(22)))
-        view.background = background()
+        view.background = actionBackground(false)
     }
     fun repaint() {
         text.forEach { it.setTextColor(palette().ink.toArgb()) }

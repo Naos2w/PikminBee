@@ -96,6 +96,17 @@ test("destination clock writes only when the displayed value changes",()=>{
   assert.equal(text,"11/22 20:00");assert.equal(writes,4);
 });
 
+test("New York clock skips and repeats the transition hour", () => {
+  for (const [instant, expected] of [
+    ["2026-03-08T06:59:00Z", "03/08 01:59"],
+    ["2026-03-08T07:00:00Z", "03/08 03:00"],
+    ["2026-11-01T05:59:00Z", "11/01 01:59"],
+    ["2026-11-01T06:00:00Z", "11/01 01:00"],
+  ]) {
+    assert.equal(destinationTime("America/New_York", new Date(instant)), expected);
+  }
+});
+
 test("destination clock needs no physical GPS, respects DST and handles unknown zones",()=>{
   const winter=new Date("2026-11-22T12:00:00Z");
   const summer=new Date("2026-07-22T12:00:00Z");
