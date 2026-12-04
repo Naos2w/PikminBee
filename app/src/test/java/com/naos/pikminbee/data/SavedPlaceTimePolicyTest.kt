@@ -21,6 +21,18 @@ class SavedPlaceTimePolicyTest {
         assertEquals("07/22 08:00", SavedPlaceTimePolicy.localClock("America/New_York", summer))
     }
 
+    @Test fun newYorkClockSkipsAndRepeatsTheTransitionHour() {
+        for ((instant, expected) in listOf(
+            "2026-03-08T06:59:00Z" to "03/08 01:59",
+            "2026-03-08T07:00:00Z" to "03/08 03:00",
+            "2026-11-01T05:59:00Z" to "11/01 01:59",
+            "2026-11-01T06:00:00Z" to "11/01 01:00",
+        )) {
+            assertEquals(expected, SavedPlaceTimePolicy.localClock(
+                "America/New_York", Instant.parse(instant).toEpochMilli()))
+        }
+    }
+
     @Test fun unknownZonesRemainUnknown() {
         for (zone in listOf(null, "", "invalid/City", "+02:00"))
             assertNull(SavedPlaceTimePolicy.localClock(zone, winter))

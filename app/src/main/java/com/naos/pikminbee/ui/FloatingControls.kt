@@ -442,30 +442,30 @@ class FloatingControls(
     }
 
     /** Main and overlay use the same prepared road, never an unreviewed draft. */
+    private fun overlayRouteHint(): String? {
+        val draft = com.naos.pikminbee.data.RouteDraftState.snapshot()
+        val preview = PreparedRouteState.route.value
+        val position = com.naos.pikminbee.location.LocationStatus.selected.value
+            ?: VerifiedPhysicalFixState.fresh()?.coordinate
+        return when {
+            preview == null || !preview.matchesDraft(draft.stops, draft.loop) -> "請在主 App 預覽道路"
+            draft.loop -> "循環路線僅供預覽"
+            position == null -> "請在主 App 確認目前位置"
+            !preview.canStartAt(position, draft.stops, draft.loop) -> "請改用目前位置重新規劃"
+            preview.requiresSnapConfirmation -> "請在主 App 確認吸附位置"
+            else -> null
+        }
+    }
+
     private fun performQuickAction() {
         when (OverlayQuickPolicy.primary(lastPhase)) {
             OverlayPrimaryState.PAUSE -> sendAction(PAUSE)
             OverlayPrimaryState.RESUME -> sendAction(RESUME)
             OverlayPrimaryState.START -> {
-                val prefs = AppPreferences(context)
-                val routeReady = PreparedRouteState.route.value?.stops ==
-                    prefs.routeDraft() && prefs.routeDraft().isNotEmpty()
-                // The overlay no longer starts new flower routes. Keep legacy
-                // running walks controllable with Pause / Resume / Stop only.
-                val requested = if (routeReady) WalkMode.ROUTE else null
-                val preview = requested?.let { PreparedRouteState.get(it) }
-                when {
-                    requested == null -> {
-                        Toast.makeText(context, "請先在主 App 規劃並預覽道路",
-                            Toast.LENGTH_SHORT).show()
-                        openMap()
-                    }
-                    preview?.requiresSnapConfirmation == true -> {
-                        Toast.makeText(context, "吸附距離較大，請在主 App 確認",
-                            Toast.LENGTH_SHORT).show()
-                        openMap()
-                    }
-                    else -> onStartRoute()
+                val hint = overlayRouteHint()
+                if (hint == null) onStartRoute() else {
+                    Toast.makeText(context, hint, Toast.LENGTH_SHORT).show()
+                    openMap()
                 }
             }
         }
@@ -563,21 +563,12 @@ class FloatingControls(
 
     private fun refreshQuick() {
         if (root == null) return
-        val prefs = AppPreferences(context)
         val primary = OverlayQuickPolicy.primary(lastPhase)
-        val routeReady = PreparedRouteState.route.value?.stops == prefs.routeDraft() &&
-            prefs.routeDraft().isNotEmpty()
-        val flowerReady = PreparedRouteState.flowers.value?.stops == prefs.flowerDraft() &&
-            prefs.flowerDraft().isNotEmpty()
-        val visibleMode = lastMode ?: when {
-            routeReady && !flowerReady -> WalkMode.ROUTE
-            flowerReady && !routeReady -> WalkMode.FLOWERS
-            else -> null
-        }
+        val routeHint = overlayRouteHint()
         val label = when {
             planningRoute -> "正在規劃步行道路"
             lastPhase == WalkPhase.MOVING -> if (lastMode == WalkMode.FLOWERS)
-                "尋花行走中" else "路徑行走中"
+                "尋花行走中" else "路線行走中"
             lastPhase == WalkPhase.PAUSED -> "已暫停"
             lastPhase == WalkPhase.PARKED ->
                 RouteSurfaceStatusPolicy.parkedOverlaySummary(lastStatus, lastMode)
@@ -585,9 +576,7 @@ class FloatingControls(
                 lastStatus.contains("請先") || lastStatus.contains("請在") ||
                 lastStatus.contains("找不到") || lastStatus.contains("中斷") ||
                 lastStatus.contains("確認") -> lastStatus.take(32)
-            visibleMode != null -> "待命 · ${if (visibleMode == WalkMode.FLOWERS) "尋花" else "路徑"}已就緒"
-            routeReady && flowerReady -> "待命 · 請在主 App 選擇模式"
-            else -> "待命 · 請在主 App 預覽道路"
+            else -> "待命 · " + (routeHint ?: "路線已就緒")
         }
         val progress = com.naos.pikminbee.location.LocationStatus.progress.value
         val journey = if (lastPhase in listOf(WalkPhase.MOVING, WalkPhase.PAUSED) &&
@@ -615,7 +604,7 @@ class FloatingControls(
         iconUpdate(OverlayQuickAction.REAL_GPS, OverlayGlyph.REAL,
             "切換真實 GPS 模式，停止模擬定位及目前行走")
         iconUpdate(OverlayQuickAction.VIRTUAL_GPS, OverlayGlyph.VIRTUAL,
-            if (prefs.lastVirtualPosition() != null ||
+            if (AppPreferences(context).lastVirtualPosition() != null ||
                 com.naos.pikminbee.location.LocationStatus.mockActive.value)
                 "切換到上次虛擬位置，不會自動繼續行走"
             else "尚無上次虛擬位置，點選以開啟地圖選點")

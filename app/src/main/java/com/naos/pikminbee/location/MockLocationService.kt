@@ -675,7 +675,7 @@ class MockLocationService : Service() {
                 if (routeMode != WalkMode.ROUTE) {
                     // Preserve legacy FLOWERS for saved records/GPX only: never
                     // initiate a retired mode, including through stale intents.
-                    LocationStatus.display.value = "巡花模式已移除；請使用一般路徑"
+                    LocationStatus.display.value = "巡花模式已移除；請使用一般路線"
                     return if (providerActive) START_STICKY else START_NOT_STICKY
                 }
                 cancelFlowerPlanning()
@@ -751,7 +751,7 @@ class MockLocationService : Service() {
      * started here. Large snap offsets require confirmation in the main app.
      */
     private fun startFloatingDraft(walkMode: WalkMode): Int {
-        val label = if (walkMode == WalkMode.FLOWERS) "尋花" else "路徑"
+        val label = if (walkMode == WalkMode.FLOWERS) "尋花" else "路線"
         if (phase == WalkPhase.MOVING || phase == WalkPhase.PAUSED) {
             LocationStatus.display.value = "請先停止目前行走，再切換模式"
             updateOverlay()
@@ -935,7 +935,7 @@ class MockLocationService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val completedMode = if (mode == WalkMode.FLOWERS) "尋花" else "路徑"
+        val completedMode = if (mode == WalkMode.FLOWERS) "尋花" else "路線"
         val alert = Notification.Builder(this, ARRIVAL_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("PikminBee · $completedMode 已完成")

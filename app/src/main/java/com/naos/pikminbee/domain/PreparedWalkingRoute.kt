@@ -25,6 +25,9 @@ data class PreparedWalkingRoute(
     fun matchesDraft(currentStops: List<Coordinate>, currentLoop: Boolean): Boolean =
         stops == currentStops && loop == currentLoop
 
+    fun canStartAt(position: Coordinate?, currentStops: List<Coordinate>, currentLoop: Boolean): Boolean =
+        !currentLoop && isCurrent(position, currentStops, currentLoop)
+
     fun isCurrent(
         currentOrigin: Coordinate?,
         currentStops: List<Coordinate>,

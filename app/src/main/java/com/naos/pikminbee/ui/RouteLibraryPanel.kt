@@ -1,6 +1,7 @@
 package com.naos.pikminbee.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,82 +9,54 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naos.pikminbee.data.SavedRoute
 import com.naos.pikminbee.data.SavedRouteListPolicy
-import com.naos.pikminbee.domain.Coordinate
-import com.naos.pikminbee.domain.WalkMode
 
 /** Route favourites are distinct from single-location favourites and live walking state. */
 @Composable
 fun RouteLibraryPanel(
-    mode: WalkMode,
-    draft: List<Coordinate>,
+    feedback: String,
+    searching: Boolean,
+    needsWaypoint: Boolean,
     routes: List<SavedRoute>,
     foreground: Color,
     muted: Color,
-    onSave: (String) -> Boolean,
     onRename: (SavedRoute, String) -> Boolean,
     onLoad: (SavedRoute) -> Unit,
     onExport: (SavedRoute) -> Unit,
     onDelete: (SavedRoute) -> Unit,
     onImport: () -> Unit,
 ) {
-    var name by remember(mode) { mutableStateOf("") }
-    var editing by remember(mode) { mutableStateOf<SavedRoute?>(null) }
+    var editing by remember { mutableStateOf<SavedRoute?>(null) }
     var deleteCandidate by remember { mutableStateOf<SavedRoute?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text("收藏路線／GPX（" + routes.size + "）", color = foreground, fontWeight = FontWeight.SemiBold)
+        if (feedback.isNotBlank()) Text(feedback, color = foreground, fontSize = 14.sp)
         run {
-            Text(
-                "儲存目前的路點，下次可直接載入。舊巡花收藏也會以一般路線草稿開啟，不會自動開始行走。",
-                color = muted, fontSize = 12.sp,
-            )
-            OutlinedTextField(
-                value = name, onValueChange = { name = it.take(60) },
-                label = { Text(if (editing == null) "路線名稱" else "修改路線名稱") },
-                placeholder = { Text("例如：台北公園步行") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Button(
-                    enabled = name.isNotBlank() && (editing != null || draft.isNotEmpty()),
-                    onClick = {
-                        val selected = editing
-                        val saved = if (selected == null) onSave(name.trim())
-                        else onRename(selected, name.trim())
-                        if (saved) {
-                            name = ""
-                            editing = null
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text(if (editing == null) "收藏這條路線" else "確認改名", fontSize = 12.sp) }
-                OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f)) {
-                    Text("匯入 GPX", fontSize = 12.sp)
-                }
-            }
-            if (editing != null) {
-                TextButton(onClick = { editing = null; name = "" }) { Text("取消改名") }
-            }
             if (routes.isEmpty()) {
-                Text("尚未收藏任何路線。", color = muted, fontSize = 12.sp)
+                Text(if (searching) "沒有符合搜尋條件的路線" else if (needsWaypoint) "先在地圖加入路點，再按 ＋ 收藏" else "尚未收藏任何路線。", color = muted, fontSize = 12.sp)
             } else {
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = 240.dp)
@@ -91,33 +64,55 @@ fun RouteLibraryPanel(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SavedRouteListPolicy.display(routes).forEach { route ->
-                        Column(Modifier.fillMaxWidth()) {
-                            Text(route.name, color = foreground, fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text(route.stops.size.toString() + " 個路點 · " +
-                                (if (route.mode == WalkMode.FLOWERS) "舊巡花收藏 · 可轉一般路線" else if (route.loop) "循環" else "道路") +
-                                (if (route.origin == null) " · 未儲存起點" else " · 已儲存起點"),
-                                color = muted, fontSize = 11.sp)
-                            Row(Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                TextButton(onClick = { onLoad(route) }) {
-                                    Text("載入", fontSize = 12.sp)
+                        key(route.id) {
+                            var menuOpen by remember { mutableStateOf(false) }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(route.name, color = foreground, fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text("${route.stops.size} 個路點", color = muted, fontSize = 11.sp)
                                 }
-                                TextButton(onClick = { onExport(route) }) {
-                                    Text("GPX", fontSize = 12.sp)
-                                }
-                                TextButton(onClick = { editing = route; name = route.name }) {
-                                    Text("改名", fontSize = 12.sp)
-                                }
-                                TextButton(onClick = { deleteCandidate = route }) {
-                                    Text("刪除", fontSize = 12.sp, color = Color(0xFFC54F4F))
+                                TextButton(onClick = { onLoad(route) }) { Text("載入") }
+                                Box {
+                                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.semantics {
+                                        contentDescription = "${route.name} 的更多操作"
+                                    }) { NaosActionIcon(NaosActionGlyph.MORE, muted) }
+                                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                        DropdownMenuItem(text = { Text("改名") }, onClick = { menuOpen = false; editing = route })
+                                        DropdownMenuItem(text = { Text("匯出 GPX") }, onClick = { menuOpen = false; onExport(route) })
+                                        DropdownMenuItem(text = { Text("刪除") }, onClick = { menuOpen = false; deleteCandidate = route })
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+            OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
+                Text("匯入 GPX", fontSize = 12.sp)
+            }
         }
+    }
+    editing?.let { route ->
+        var editedName by remember(route.id) { mutableStateOf(route.name) }
+        var failed by remember(route.id) { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("修改路線名稱") },
+            text = {
+                OutlinedTextField(
+                    value = editedName, onValueChange = { editedName = it.take(60); failed = false },
+                    label = { Text("路線名稱") }, singleLine = true, isError = failed,
+                    supportingText = if (failed) { { Text("無法儲存名稱，請確認收藏仍存在後再試。") } } else null,
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = editedName.isNotBlank(), onClick = {
+                    if (onRename(route, editedName.trim())) editing = null else failed = true
+                }) { Text("儲存") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("取消") } },
+        )
     }
     deleteCandidate?.let { candidate ->
         AlertDialog(
@@ -128,10 +123,6 @@ fun RouteLibraryPanel(
                 TextButton(onClick = {
                     onDelete(candidate)
                     deleteCandidate = null
-                    if (editing?.id == candidate.id) {
-                        editing = null
-                        name = ""
-                    }
                 }) { Text("確認刪除", color = Color(0xFFC54F4F)) }
             },
             dismissButton = {

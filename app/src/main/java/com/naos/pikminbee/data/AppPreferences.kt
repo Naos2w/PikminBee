@@ -372,6 +372,14 @@ class AppPreferences(private val context: Context) {
             true
         }
 
+    fun restoreRouteDraftIfCurrent(previous: RouteDraftSnapshot): Boolean =
+        synchronized(RouteDraftState) {
+            if (!RouteDraftState.canCommit(previous.revision + 1)) return@synchronized false
+            persistRouteDraft(previous.stops, previous.origin, previous.loop)
+            RouteDraftState.publish(previous.stops, previous.origin, previous.loop)
+            true
+        }
+
     fun loadSavedRouteDraftIfCurrent(expectedRevision: Long, route: SavedRoute): Boolean =
         synchronized(RouteDraftState) {
             if (!RouteDraftState.canCommit(expectedRevision)) return@synchronized false

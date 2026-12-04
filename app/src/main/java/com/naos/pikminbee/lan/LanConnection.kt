@@ -2,7 +2,7 @@ package com.naos.pikminbee.lan
 
 /** Shared state derived from service, pending approval, token lifetime and poll activity. */
 enum class LanConnectionPhase(val label: String) {
-    CLOSED("Wi-Fi 關閉"),
+    CLOSED("電腦遙控已關閉"),
     STARTING("Wi-Fi 啟動中"),
     WAITING_PAIR("等待配對"),
     PENDING_APPROVAL("待核准"),

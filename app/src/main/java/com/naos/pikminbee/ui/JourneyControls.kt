@@ -1,5 +1,7 @@
 package com.naos.pikminbee.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.getValue
@@ -58,7 +60,6 @@ fun JourneyControls(
     muted: Color,
     onUndo: () -> Unit,
     onClear: () -> Unit,
-    onMessage: (String) -> Unit,
     preparedRoad: List<Coordinate>,
     previewCanStart: Boolean = preparedRoad.size >= 2,
     previewStale: Boolean = false,
@@ -71,7 +72,6 @@ fun JourneyControls(
     onRouteStop: () -> Unit,
     onUseCurrentOrigin: () -> Unit = {},
     onPromoteFirstStop: (Long) -> Unit = {},
-    onSaveRoute: () -> Unit = {},
     onLocateStop: (Coordinate) -> Unit = {},
     onMoveStop: (Long, Int, Int) -> Unit = { _, _, _ -> },
     onDeleteStop: (Long, Int) -> Unit = { _, _ -> },
@@ -91,114 +91,126 @@ fun JourneyControls(
         routePlanning -> "取消規劃"
         previewCanStart -> "開始"
         previewStale -> "重新規劃"
-        else -> "規劃"
+        else -> "規劃路線"
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("路徑 · ${stops.size} 個路點", modifier = Modifier.weight(1f),
-                color = foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            TextButton(onClick = onSaveRoute, enabled = canEdit && stops.isNotEmpty()) {
-                NaosModeIcon(3, foreground, Modifier.size(20.dp))
-                Text("收藏", fontSize = 12.sp)
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = onUseCurrentOrigin, enabled = canEdit,
-                modifier = Modifier.weight(1f)) {
-                Text("改用目前位置為起點", fontSize = 12.sp)
-            }
-            if (!flower) TextButton(onClick = { onPromoteFirstStop(draftRevision) },
-                enabled = canEdit && stops.isNotEmpty(), modifier = Modifier.weight(1f)) {
-                Text("第一點設為起點", fontSize = 12.sp)
-            }
-        }
-        RouteWaypointList(
-            stops = stops,
-            origin = origin,
-            revision = draftRevision,
-            editable = canEdit,
-            foreground = foreground,
-            muted = muted,
-            onLocate = onLocateStop,
-            onMove = onMoveStop,
-            onDelete = onDeleteStop,
-        )
-        if (flower || mode == WalkMode.ROUTE) {
-            FilterChip(
-                selected = loop,
-                onClick = { onLoopChange(!loop) },
-                enabled = canEdit,
-                label = { Text(if (flower) "循環路線" else "循環預覽（僅查看）") },
-            )
-        }
-        Text(if (controlling)
-            "速度 · " + com.naos.pikminbee.domain.RouteSurfaceStatusPolicy.appliedRouteSpeedLabel(phase, appliedSpeedKmh)
-            else "速度 · " + speedProfile.display,
-            color = muted, fontSize = 12.sp)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            WalkSpeedPreset.entries.forEach { option ->
-                FilterChip(
-                    selected = speedProfile.mode == WalkSpeedMode.PRESET &&
-                        speedPreset == option,
-                    onClick = { onSpeedSelected(WalkSpeedProfile.preset(option)) },
-                    modifier = Modifier.weight(1f),
-                    label = {
-                        Text("${option.label}\n${option.kilometresPerHour} km/h",
-                            fontSize = 11.sp, lineHeight = 15.sp)
-                    },
+        var optionsOpen by remember { mutableStateOf(false) }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (optionsOpen) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onUseCurrentOrigin, enabled = canEdit,
+                        modifier = Modifier.weight(1f)) {
+                        Text("改用目前位置為起點", fontSize = 12.sp)
+                    }
+                    if (!flower) TextButton(onClick = { onPromoteFirstStop(draftRevision) },
+                        enabled = canEdit && stops.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                        Text("第一點設為起點", fontSize = 12.sp)
+                    }
+                }
+                if (flower || mode == WalkMode.ROUTE) {
+                    FilterChip(
+                        selected = loop,
+                        onClick = { onLoopChange(!loop) },
+                        enabled = canEdit,
+                        label = { Text(if (flower) "循環路線" else "循環預覽（僅查看）") },
+                    )
+                }
+                Text(if (controlling)
+                    "速度 · " + com.naos.pikminbee.domain.RouteSurfaceStatusPolicy.appliedRouteSpeedLabel(phase, appliedSpeedKmh)
+                    else "速度 · " + speedProfile.display,
+                    color = muted, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WalkSpeedPreset.entries.forEach { option ->
+                        FilterChip(
+                            selected = speedProfile.mode == WalkSpeedMode.PRESET &&
+                                speedPreset == option,
+                            onClick = { onSpeedSelected(WalkSpeedProfile.preset(option)) },
+                            modifier = Modifier.weight(1f),
+                            label = {
+                                Text("${option.label}\n${option.kilometresPerHour} km/h",
+                                    fontSize = 11.sp, lineHeight = 15.sp)
+                            },
+                        )
+                    }
+                }
+                WalkSpeedAdvancedControls(
+                    profile = speedProfile,
+                    onSelected = onSpeedSelected,
+                    foreground = foreground,
+                    muted = muted,
+                )
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    IconButton(onClick = onUndo, enabled = canEdit && stops.isNotEmpty(),
+                        modifier = Modifier.size(48.dp).semantics { contentDescription = "撤銷最後加入的路點" }) {
+                        NaosActionIcon(NaosActionGlyph.UNDO, foreground)
+                    }
+                    IconButton(onClick = { confirmClear = true }, enabled = canEdit && stops.isNotEmpty(),
+                        modifier = Modifier.size(48.dp).semantics { contentDescription = "清除全部路點" }) {
+                        NaosActionIcon(NaosActionGlyph.DELETE, Color(BeeActionColors.STOP_RED))
+                    }
+                }
+            } else {
+                RouteWaypointList(
+                    stops = stops,
+                    origin = origin,
+                    revision = draftRevision,
+                    editable = canEdit,
+                    foreground = foreground,
+                    muted = muted,
+                    onLocate = onLocateStop,
+                    onMove = onMoveStop,
+                    onDelete = onDeleteStop,
                 )
             }
-        }
-        WalkSpeedAdvancedControls(
-            profile = speedProfile,
-            onSelected = onSpeedSelected,
-            onMessage = onMessage,
-            foreground = foreground,
-            muted = muted,
-        )
-
-        when {
-            controlling -> Text(if (phase == WalkPhase.PAUSED) "已暫停" else "行走中",
-                color = foreground, fontSize = 13.sp)
-            otherWalking -> Text("先停止目前行走，才能規劃其他模式",
-                color = muted, fontSize = 12.sp)
-            routePlanning -> Text("正在查詢可步行道路…",
-                color = muted, fontSize = 12.sp)
-            hasPreview -> {
-                if (previewStale) Text(if (loop) "循環路線僅供預覽。" else "預覽已保留；起點不符，需重新規劃。",
-                    color = Color(0xFFD59C36), fontSize = 12.sp)
-                val estimate = RouteEstimate.fromDistanceAtMps(
-                    WalkingGeometry.lengthMeters(preparedRoad), speedProfile.nominalMps)
-                Text("預覽完成 · ${estimate.distanceLabel} · 約 ${estimate.durationLabel}" +
-                    if (speedProfile.mode == WalkSpeedMode.RANGE) "（區間均速估計）" else "",
-                    color = foreground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                if (snapMetres > 40.0) {
-                    Text("注意：路點最多偏離可步行道路約 ${snapMetres.toInt()} 公尺，開始前須確認",
+            when {
+                controlling -> Text(if (phase == WalkPhase.PAUSED) "已暫停" else "行走中",
+                    color = foreground, fontSize = 13.sp)
+                otherWalking -> Text("先停止目前行走，才能規劃其他模式",
+                    color = muted, fontSize = 12.sp)
+                routePlanning -> Text("正在查詢可步行道路…",
+                    color = muted, fontSize = 12.sp)
+                hasPreview -> {
+                    if (previewStale) Text(if (loop) "循環路線僅供預覽。" else "預覽已保留；起點不符，需重新規劃。",
                         color = Color(0xFFD59C36), fontSize = 12.sp)
+                    val estimate = RouteEstimate.fromDistanceAtMps(
+                        WalkingGeometry.lengthMeters(preparedRoad), speedProfile.nominalMps)
+                    Text("預覽完成 · ${estimate.distanceLabel} · 約 ${estimate.durationLabel}" +
+                        if (speedProfile.mode == WalkSpeedMode.RANGE) "（區間均速估計）" else "",
+                        color = foreground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    if (snapMetres > 40.0) {
+                        Text("注意：路點最多偏離可步行道路約 ${snapMetres.toInt()} 公尺，開始前須確認",
+                            color = Color(0xFFD59C36), fontSize = 12.sp)
+                    }
                 }
+                else -> Text("先選路點並預覽，不會自動移動定位。",
+                    color = muted, fontSize = 12.sp)
             }
-            else -> Text("先選路點並預覽，不會自動移動定位。",
-                color = muted, fontSize = 12.sp)
-        }
-        if (!activeWalk && planningMessage.contains("失敗"))
-            Text(planningMessage, color = Color(BeeActionColors.STOP_RED), fontSize = 12.sp)
-        if (controlling || (phase == WalkPhase.PARKED &&
-                activeMode == mode && walkEstimatedSteps > 0L)) {
-            Row(verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NaosActionIcon(NaosActionGlyph.STEPS, foreground)
-                Text("本次估算 ${walkEstimatedSteps} 步",
-                    color = foreground, fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold)
+            if (!activeWalk && planningMessage.contains("失敗"))
+                Text(planningMessage, color = Color(BeeActionColors.STOP_RED), fontSize = 12.sp)
+            if (controlling || (phase == WalkPhase.PARKED &&
+                    activeMode == mode && walkEstimatedSteps > 0L)) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NaosActionIcon(NaosActionGlyph.STEPS, foreground)
+                    Text("本次估算 ${walkEstimatedSteps} 步",
+                        color = foreground, fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold)
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { optionsOpen = !optionsOpen }, modifier = Modifier.weight(1f)) {
+                Text(if (optionsOpen) "返回路點" else (if (controlling) com.naos.pikminbee.domain.RouteSurfaceStatusPolicy.appliedRouteSpeedLabel(phase, appliedSpeedKmh) ?: "速度待確認" else speedProfile.display) + " ⌄", maxLines = 2, fontSize = 12.sp)
+            }
             Button(
                 onClick = onRoutePrimary,
                 enabled = controlling || (!otherWalking && (routePlanning || canPlan)),
-                modifier = Modifier.weight(1.5f).height(50.dp),
+                modifier = Modifier.weight(1.5f).height(50.dp).semantics {
+                    if (controlling) contentDescription = primaryLabel
+                },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (controlling && phase == WalkPhase.MOVING)
                         Color(BeeActionColors.PAUSE_AMBER)
@@ -216,37 +228,19 @@ fun JourneyControls(
                         controlling || previewCanStart -> NaosActionGlyph.PLAY
                         else -> NaosActionGlyph.PLAN
                     }, Color.White)
-                    Text(primaryLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    if (!controlling) Text(primaryLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Button(
+            if (controlling) Button(
                 onClick = onRouteStop,
-                enabled = controlling,
-                modifier = Modifier.weight(1f).height(50.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(BeeActionColors.STOP_RED),
-                    contentColor = Color.White,
-                    disabledContainerColor = muted.copy(alpha = .14f),
-                    disabledContentColor = muted,
-                ),
+                modifier = Modifier.size(50.dp).semantics { contentDescription = "停止" },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(BeeActionColors.STOP_RED)),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    NaosActionIcon(NaosActionGlyph.STOP, Color.White)
-                    Text("停止", fontSize = 13.sp)
-                }
+                NaosActionIcon(NaosActionGlyph.STOP, Color(BeeActionColors.ON_DANGER))
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            IconButton(onClick = onUndo, enabled = canEdit && stops.isNotEmpty(),
-                modifier = Modifier.size(48.dp).semantics { contentDescription = "撤銷最後加入的路點" }) {
-                NaosActionIcon(NaosActionGlyph.UNDO, foreground)
-            }
-            IconButton(onClick = { confirmClear = true }, enabled = canEdit && stops.isNotEmpty(),
-                modifier = Modifier.size(48.dp).semantics { contentDescription = "清除全部路點" }) {
-                NaosActionIcon(NaosActionGlyph.DELETE, Color(BeeActionColors.STOP_RED))
-            }
-        }
+
     }
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false },

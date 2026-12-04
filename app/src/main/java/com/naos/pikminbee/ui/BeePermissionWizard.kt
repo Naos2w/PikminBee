@@ -106,7 +106,7 @@ fun BeePermissionWizard(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var step by remember { mutableIntStateOf(0) }
+    var step by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
     val fineLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -123,10 +123,11 @@ fun BeePermissionWizard(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val status = remember(refresh) { BeePermissions.inspect(context) }
+    val appLabel = remember(context) { context.applicationInfo.loadLabel(context.packageManager).toString() }
     val headings = listOf("精確定位", "選擇模擬位置 App", "懸浮蜜蜂", "通知", "背景與省電設定")
     val details = listOf(
         "使用模擬 GPS 需要精確定位授權。僅瀏覽地圖可略過完整設定。",
-        "開啟 Android 開發人員選項，將「選取模擬位置應用程式」設為 PikminBee UAT（或已安裝的 DEV 版）。返回後按重新檢查。",
+        "在開發人員選項的「選取模擬位置應用程式」選擇「$appLabel」。回到這裡會自動檢查。",
         "只有需要在其他 App 上方使用蜜蜂控制時，才開啟此權限。",
         "通知讓前景定位的暫停、停止與恢復真實 GPS 指令更方便使用。",
         "HyperOS 可能限制背景服務。可檢視電池及背景設定，但系統強制停止後無法自動重啟。",
@@ -161,44 +162,48 @@ fun BeePermissionWizard(
             .background(palette.bg)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(15.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("權限檢查", fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
-            TextButton(onClick = if (initial) onFinish else onExit) {
-                Text(if (initial) "先略過 →" else "返回地圖 →")
-            }
-        }
-        Text(
-            if (initial) "依序完成需要的權限，其他項目可略過。"
-            else "檢查裝置權限，不會自動啟動定位。",
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
-        )
-        LinearProgressIndicator(progress = { (step + 1f) / 5f }, modifier = Modifier.fillMaxWidth())
-        MapGlass(dark, Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("步驟 ${step + 1}/5　${headings[step]}", fontSize = 19.sp,
-                    fontWeight = FontWeight.SemiBold)
-                Text(details[step], fontSize = 14.sp)
-                Text(
-                    if (status.checked(step)) "✓ 已檢查通過"
-                    else if (step < 2) "尚未確認 · 模擬定位必要"
-                    else "尚未開啟 · 可選擇略過",
-                    color = if (status.checked(step))
-                        androidx.compose.ui.graphics.Color(0xFF75D9B0)
-                    else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Button(onClick = ::requestCurrent,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
-                    Text(if (step == 0) "授予精確定位" else "開啟 Android 設定")
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(15.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("權限檢查", fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
+                TextButton(onClick = if (initial) onFinish else onExit) {
+                    Text(if (initial) "先略過 →" else "返回地圖 →")
                 }
-                OutlinedButton(onClick = { refresh++ },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("重新檢查")
+            }
+            Text(
+                if (initial) "依序完成需要的權限，其他項目可略過。"
+                else "檢查裝置權限，不會自動啟動定位。",
+                color = palette.muted,
+                fontSize = 13.sp,
+            )
+            LinearProgressIndicator(progress = { (step + 1f) / 5f }, modifier = Modifier.fillMaxWidth())
+            MapGlass(dark, Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("步驟 ${step + 1}/5　${headings[step]}", fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold, color = palette.ink)
+                    Text(details[step], fontSize = 14.sp, color = palette.ink)
+                    Text(
+                        if (status.checked(step)) "✓ 已檢查通過"
+                        else if (step < 2) "尚未確認 · 模擬定位必要"
+                        else "尚未開啟 · 可選擇略過",
+                        color = if (status.checked(step))
+                            androidx.compose.ui.graphics.Color(if (dark) 0xFF75D9B0 else 0xFF146545)
+                        else palette.muted,
+                    )
+                    Button(onClick = ::requestCurrent, enabled = step != 0 || !status.preciseLocation,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+                        Text(if (step != 0) "開啟 Android 設定" else if (status.preciseLocation) "精確定位已授權" else "授予精確定位")
+                    }
+                    OutlinedButton(onClick = { refresh++ },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("重新檢查")
+                    }
                 }
             }
         }
@@ -214,10 +219,5 @@ fun BeePermissionWizard(
                     "略過並繼續" else "下一步")
             }
         }
-        // The primary skip/exit control stays visible above the step list, even
-        // on POCO screens with larger fonts; re-entry is available in the drawer.
-        Text("模擬位置 App 的選擇由 Android 管理；這裡僅檢查設定狀態，不會繞過權限。",
-            fontSize = 12.sp,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

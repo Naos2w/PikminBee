@@ -25,6 +25,14 @@ class GpxCodecTest {
         assertEquals("rte", imported.sourceType)
     }
 
+    @Test fun roundTripKeepsSeparateOriginAndLoop() {
+        val route = SavedRoute.create("測試", WalkMode.ROUTE, listOf(second), first, loop = true)
+        val imported = GpxCodec.decode(GpxCodec.encode(route))
+        assertEquals(first, imported.origin)
+        assertTrue(imported.loop)
+        assertEquals(listOf(second), imported.stops)
+    }
+
     @Test fun externalRouteKeepsSelectedDefaultMode() {
         val xml = gpx("<rte><name>Morning walk</name>" +
             "<rtept lat=\"25.033\" lon=\"121.5654\"/>" +

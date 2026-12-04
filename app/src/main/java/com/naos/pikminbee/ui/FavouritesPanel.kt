@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -66,18 +67,19 @@ fun FavouritesPanel(
     canAddPlace: Boolean,
     savingPlace: Boolean,
     onAddPlace: () -> Unit,
+    onExportLegacy: () -> Unit,
     initialRoutes: Boolean = false,
     canAddRoute: Boolean = false,
     onAddRoute: () -> Unit = {},
     backfillBusy: Boolean,
     backfillMessage: String,
-    onBackfill: () -> Unit,
+    onBackfill: (Long?) -> Unit,
     routeContent: @Composable (String) -> Unit,
 ) {
     val context = LocalContext.current
     val flagCache = remember(context) { SavedPlaceFlagCache<ImageBitmap>() }
     var search by remember { mutableStateOf("") }
-    var showingRoutes by remember { mutableStateOf(initialRoutes) }
+    var showingRoutes by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialRoutes) }
     var deleting by remember { mutableStateOf<SavedPlace?>(null) }
     var renaming by remember { mutableStateOf<SavedPlace?>(null) }
     var newName by remember { mutableStateOf("") }
@@ -96,7 +98,7 @@ fun FavouritesPanel(
         SavedPlaceListPolicy.display(places, search)
     }
     val hasIncomplete = places.any(SavedPlaceMetadataPolicy::incomplete)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 5.dp),
+    Column(Modifier.fillMaxWidth().fillMaxHeight(0.76f).padding(horizontal = 17.dp, vertical = 5.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("收藏地點與路線", color = foreground, fontWeight = FontWeight.SemiBold,
@@ -104,33 +106,34 @@ fun FavouritesPanel(
             IconButton(onClick = if (showingRoutes) onAddRoute else onAddPlace,
                 enabled = if (showingRoutes) canAddRoute else canAddPlace && !savingPlace,
                 modifier = Modifier.semantics { contentDescription = if (showingRoutes) "收藏目前路線" else "收藏目前選取的位置" }) {
-                Text(if (!showingRoutes && savingPlace) "…" else "+", fontSize = 25.sp, color = foreground)
+                Text(if (!showingRoutes && savingPlace) "…" else "+", fontSize = 25.sp, color = androidx.compose.material3.LocalContentColor.current)
             }
             Box {
-                IconButton(onClick = { headerMenuOpen = true },
-                    modifier = Modifier.semantics { contentDescription = "收藏說明與更多操作" }) {
-                    Text("?", fontSize = 21.sp, color = foreground)
+                val hasExtraActions = showingRoutes || hasIncomplete
+                IconButton(onClick = { if (hasExtraActions) headerMenuOpen = true else helpOpen = true },
+                    modifier = Modifier.semantics {
+                        contentDescription = if (hasExtraActions) "收藏說明與更多操作" else "收藏操作說明"
+                    }) {
+                    if (hasExtraActions) NaosActionIcon(NaosActionGlyph.MORE, foreground)
+                    else Text("?", fontSize = 21.sp, color = foreground)
                 }
                 DropdownMenu(expanded = headerMenuOpen, onDismissRequest = { headerMenuOpen = false }) {
                     DropdownMenuItem(text = { Text("收藏操作說明") }, onClick = {
                         headerMenuOpen = false; helpOpen = true
                     })
-                    if (hasIncomplete) DropdownMenuItem(
+                    if (showingRoutes) DropdownMenuItem(text = { Text("匯出舊花點資料（GeoJSON）") }, onClick = {
+                        headerMenuOpen = false; onExportLegacy()
+                    })
+                    if (!showingRoutes && hasIncomplete) DropdownMenuItem(
                         text = { Text("補齊舊收藏資料") }, enabled = !backfillBusy, onClick = {
-                            headerMenuOpen = false; onBackfill()
+                            headerMenuOpen = false; onBackfill(null)
                         })
                 }
             }
         }
-        if (backfillBusy || backfillMessage.isNotBlank()) {
+        if (!showingRoutes && (backfillBusy || backfillMessage.isNotBlank())) {
             Text(if (backfillBusy) "正在補齊收藏資料…" else backfillMessage, color = muted, fontSize = 12.sp)
         }
-        OutlinedTextField(
-            value = search, onValueChange = { search = it.take(80) },
-            placeholder = { Text("搜尋地名、城市、國家或路線") },
-            label = { Text("搜尋收藏") }, singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showingRoutes) {
                 OutlinedButton(onClick = { showingRoutes = false }, modifier = Modifier.weight(1f)) {
@@ -148,13 +151,21 @@ fun FavouritesPanel(
                 }
             }
         }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp),
+        if ((if (showingRoutes) routeCount > 0 else places.isNotEmpty()) || search.isNotEmpty()) {
+            OutlinedTextField(
+                value = search, onValueChange = { search = it.take(80) },
+                placeholder = { Text("搜尋地名、城市、國家或路線") },
+                label = { Text("搜尋收藏") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (showingRoutes) {
                 item(key = "routes") { routeContent(search.trim()) }
             } else {
                 if (display.isEmpty()) item(key = "places-empty") {
-                    Text(if (search.isEmpty()) "尚無收藏地點" else "沒有符合搜尋條件的地點",
+                    Text(if (search.isNotEmpty()) "沒有符合搜尋條件的地點" else if (!canAddPlace) "先在地圖選點，再按 ＋ 收藏" else "尚無收藏地點",
                         color = muted, fontSize = 13.sp)
                 }
                 items(display, key = { "place-${it.id}" }) { place ->
@@ -213,8 +224,8 @@ fun FavouritesPanel(
                                         Toast.makeText(context, "已複製座標", Toast.LENGTH_SHORT).show()
                                     })
                                     if (SavedPlaceMetadataPolicy.incomplete(place)) DropdownMenuItem(
-                                        text = { Text("補齊舊收藏資料") }, enabled = !backfillBusy, onClick = {
-                                            menuId = null; onBackfill()
+                                        text = { Text("補齊此地點資料") }, enabled = !backfillBusy, onClick = {
+                                            menuId = null; onBackfill(place.id)
                                         })
                                     DropdownMenuItem(text = { Text("刪除", color = Color(0xFFC45A4A)) }, onClick = {
                                         menuId = null; deleting = place
@@ -230,7 +241,8 @@ fun FavouritesPanel(
     if (helpOpen) AlertDialog(
         onDismissRequest = { helpOpen = false },
         title = { Text("收藏操作說明") },
-        text = { Text("點卡片只會選取地圖；⋯ 可改名、複製座標、刪除或補齊資料。當地日期時間依收藏地點時區，每分鐘更新；未知時區顯示 —/— —:—。僅明確收藏或補齊時才查詢地標與時區。") },
+        text = { Text(if (showingRoutes) "載入會將收藏放入路線草稿，不會自動開始行走。舊巡花收藏也會以一般路線載入。點 ⋯ 可改名、匯出 GPX 或刪除收藏。"
+            else "點卡片只會選取地圖；⋯ 可改名、複製座標、刪除或補齊資料。當地日期時間依收藏地點時區，每分鐘更新；未知時區顯示 —/— —:—。僅明確收藏或補齊時才查詢地標與時區。") },
         confirmButton = { TextButton(onClick = { helpOpen = false }) { Text("關閉") } },
     )
     renaming?.let { place ->

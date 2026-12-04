@@ -179,6 +179,30 @@ try{
   await until(()=>evaluate("document.body.dataset.mode==='route' && document.querySelector('#web-settings').classList.contains('hidden')"),"return to original route mode");
   assert.deepEqual(await mapBounds(),mapBeforeSettings);
   console.log("Compact Web settings: three theme actions, persistence and unchanged map canvas verified.");
+  // Deliver one short-lived historical fix, then hold further polls until the UI expires it.
+  await evaluate(`(() => {
+    const original = window.fetch;
+    let delivered = false, release;
+    const gate = new Promise(resolve => { release = resolve; });
+    window.fetch = async (...args) => {
+      if (new URL(args[0], location.href).pathname !== "/api/state") return original(...args);
+      if (delivered) { await gate; return original(...args); }
+      const response = await original(...args), state = await response.json();
+      delivered = true;
+      state.realLocationSharingApproved = true;
+      state.realGpsState = "mock";
+      state.realPosition = {lat:25.02123,lon:121.43123,historical:true,
+        capturedAtMillis:Date.now()-1798000,expiresAtMillis:Date.now()+2000};
+      return Response.json(state);
+    };
+    window.finishSnapshotFixture = () => { window.fetch = original; release(); };
+    return true;
+  })()`);
+  const physicalVisible = () => evaluate("!!document.querySelector('.position-dot.real') && document.querySelector('#real-location-status').textContent.includes('25.021230')");
+  try {
+    await until(physicalVisible,"historical marker and coordinate visible");
+    await until(()=>evaluate("!document.querySelector('.position-dot.real') && !document.querySelector('#real-location-status').textContent.includes('25.021230')"),"historical marker and coordinate expire with no new state");
+  } finally { await evaluate("window.finishSnapshotFixture();true"); }
   // Real pointer input against the isolated synthetic server. No phone commands.
   const fixtureState=()=>fetch(url+"/api/state").then(r=>r.json());
   await until(()=>evaluate("document.querySelectorAll('#route-order .stop-grip').length===3"),"three editable waypoints");
@@ -343,6 +367,10 @@ try{
   assert.equal(savedRoute.loop,true);
   await evaluate("document.querySelector('#show-saved').click();document.querySelector('#saved-tab-routes').click();true");
   await until(()=>evaluate("document.querySelector('.saved-route-card')?.textContent.includes('合成步行路線')"),"saved route card");
+  assert.equal(await evaluate("document.querySelector('.saved-route-info small').textContent"),savedDraft.routeStops.length+" 個路點");
+  assert.equal(await evaluate("document.querySelector('.saved-route-card details').open"),false);
+  await evaluate("document.querySelector('.saved-route-card summary').click();true");
+  assert.equal(await evaluate("document.querySelector('.saved-route-card details').open"),true);
   await evaluate("window.prompt=()=> '改名合成路線';[...document.querySelectorAll('.saved-route-card button')].find(b=>b.textContent==='改名').click();true");
   await until(()=>evaluate("document.querySelector('.saved-route-card')?.textContent.includes('改名合成路線')"),"rename route");
   await evaluate("window.confirm=()=>true;[...document.querySelectorAll('.saved-route-card button')].find(b=>b.textContent==='載入').click();true");
@@ -354,6 +382,7 @@ try{
   assert.deepEqual(loadedDraft.position,savedDraft.position);
   await evaluate("document.querySelector('#show-saved').click();document.querySelector('#saved-tab-routes').click();true");
   await until(()=>evaluate("!!document.querySelector('.saved-route-card')"),"reopen route library");
+  await evaluate("const menu=document.querySelector('.saved-route-card details');if(!menu.open)menu.querySelector('summary').click();true");
   await evaluate("[...document.querySelectorAll('.saved-route-card button')].find(b=>b.textContent==='刪除').click();true");
   await until(async()=> (await savedRoutes()).length===0,"delete route without altering draft");
   assert.deepEqual((await fixtureState()).routeStops,savedDraft.routeStops);
@@ -370,6 +399,16 @@ try{
   const mapPoint=await evaluate("(()=>{const r=window.__qaRouteMap.getCanvas().getBoundingClientRect();return {x:Math.round(r.x+r.width*.38),y:Math.round(r.y+r.height*.40)}})()");
   const rightClickMap=()=>rightClick(mapPoint.x,mapPoint.y);
   await until(()=>evaluate("!document.querySelector('#add').disabled && document.querySelector('#pointcount').textContent.startsWith('0 /')"),"empty editable route");
+  const beforePick = await fixtureState();
+  await call("Input.dispatchMouseEvent",{type:"mousePressed",...mapPoint,button:"left",buttons:1,clickCount:1});
+  await call("Input.dispatchMouseEvent",{type:"mouseReleased",...mapPoint,button:"left",buttons:0,clickCount:1});
+  await until(()=>evaluate("document.querySelector('#add-map-selection').getClientRects().length > 0"),"selected map point offers add");
+  assert.deepEqual((await fixtureState()).routeStops,beforePick.routeStops);
+  await evaluate("document.querySelector('#add-map-selection').click();true");
+  await until(async()=> (await fixtureState()).routeStops.length===1,"explicitly add selected map point");
+  await until(()=>evaluate("document.querySelector('#add-map-selection').classList.contains('hidden') && !document.querySelector('#undo').disabled"),"shortcut clears after add");
+  await evaluate("document.querySelector('#undo').click();true");
+  await until(()=>evaluate("!document.querySelector('#add').disabled && document.querySelector('#pointcount').textContent.startsWith('0 /')"),"restore empty route after selection");
   const beforeMenu=await fixtureState();
   const previousCoordinate=await evaluate("document.querySelector('#coordinate').value");
   await rightClickMap();
@@ -482,7 +521,7 @@ try{
   assert.equal(await arrivalVisible(),false,"manual stop does not alert");
   await scenario("arrived");
   await until(arrivalVisible,"confirmed arrival notice");
-  assert.ok(await evaluate("document.querySelector('#route-arrival-notice').innerText.includes('路徑已完成')"));
+  assert.ok(await evaluate("document.querySelector('#route-arrival-notice').innerText.includes('路線已完成')"));
   assert.ok(await evaluate("(()=>{const r=document.querySelector('#route-arrival-notice').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight})()"));
   await evaluate("document.querySelector('#route-arrival-dismiss').click();true");
   assert.equal(await arrivalVisible(),false);
