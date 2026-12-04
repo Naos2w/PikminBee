@@ -77,8 +77,12 @@ object ValhallaPlanner {
         for (start in 0 until points.lastIndex step (MAX_LOCATIONS_PER_REQUEST - 1)) {
             checkWanted(isStillWanted)
             val end = minOf(start + MAX_LOCATIONS_PER_REQUEST, points.size)
+            // Continue on the road reached by the preceding request. Correlating the
+            // original tap twice can select opposite sides of a divided street.
+            val anchors = if (start == 0) points.subList(start, end)
+                else listOf(geometry.last()) + points.subList(start + 1, end)
             val section = try {
-                fetch(points.subList(start, end), start)
+                fetch(anchors, start)
             } catch (failure: RouteException) {
                 if (points.size <= MAX_LOCATIONS_PER_REQUEST) throw failure
                 val from = if (start == 0) "起點" else "路點 $start"

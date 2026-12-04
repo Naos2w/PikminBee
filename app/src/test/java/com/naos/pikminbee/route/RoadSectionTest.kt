@@ -23,6 +23,20 @@ class RoadSectionTest {
         }
     }
 
+    @Test fun nextSectionStartsAtReachedRoadWhileOriginalSnapRemainsVisible() = runBlocking {
+        val reached = Coordinate(points[9].latitude + 0.0005, points[9].longitude)
+        val plan = ValhallaPlanner.planSections(points, { true }) { anchors, offset ->
+            if (offset == 0) ValhallaPlanner.RoadPlan(anchors.dropLast(1) + reached,
+                List(anchors.size - 1) { 0.0 } + 55.0)
+            else {
+                assertEquals(reached, anchors.first())
+                ValhallaPlanner.RoadPlan(anchors, List(anchors.size) { 0.0 })
+            }
+        }
+        assertEquals(points.take(9) + reached + points.drop(10), plan.geometry)
+        assertEquals(55.0, plan.snapMetres[9], 0.0)
+    }
+
     @Test fun failedOrDisconnectedSecondSectionDoesNotReturnPartialGeometry() {
         for (disconnected in listOf(false, true)) {
             val failure = assertThrows(ValhallaPlanner.RouteException::class.java) {
