@@ -108,9 +108,13 @@ object ValhallaPlanner {
         points: List<Coordinate>, offset: Int, isStillWanted: () -> Boolean,
     ): RoadPlan {
         val locations = JSONArray()
-        points.forEach { point ->
-            locations.put(JSONObject().put("lat", point.latitude).put("lon", point.longitude)
-                .put("radius", MAX_SNAP_METERS.toInt()).put("rank_candidates", true))
+        points.forEachIndexed { index, point ->
+            val continuation = offset > 0 && index == 0
+            val location = JSONObject().put("lat", point.latitude).put("lon", point.longitude)
+                .put("radius", if (continuation) 1 else MAX_SNAP_METERS.toInt())
+                .put("rank_candidates", true)
+            if (continuation) location.put("node_snap_tolerance", 0)
+            locations.put(location)
         }
         val json = JSONObject().put("locations", locations)
             .put("costing", "pedestrian").put("directions_type", "none")
