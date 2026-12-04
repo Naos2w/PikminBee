@@ -386,6 +386,7 @@ private fun OpenFreeMapPane(
         }
     }
     AndroidView(factory = { view }, modifier = modifier, update = { native ->
+        native.visibility = if (interactive) View.VISIBLE else View.INVISIBLE
         native.importantForAccessibility = if (interactive) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     })
@@ -657,6 +658,7 @@ private fun GoogleMapsPane(
         }
     }
     AndroidView(factory = { view }, modifier = modifier, update = { native ->
+        native.visibility = if (interactive) View.VISIBLE else View.INVISIBLE
         native.importantForAccessibility = if (interactive) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     })

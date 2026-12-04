@@ -1,5 +1,12 @@
 package com.naos.pikminbee.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import android.graphics.Bitmap
 import com.naos.pikminbee.domain.WalkingProgressSnapshot
 import java.util.Locale
@@ -11,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +27,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -69,13 +81,13 @@ fun MapFirstShell(
     controlsVisible: Boolean = true,
     modeIndex: Int,
     modeTitle: String,
+    routeHint: String,
     message: String,
     coordinateInput: String,
     coordinateInputDismissToken: Int = 0,
     onCoordinateChange: (String) -> Unit,
     onCoordinateTeleport: () -> Unit,
     onCurrentLocation: () -> Unit,
-    onHome: () -> Unit,
     onFavourites: () -> Unit,
     openDetailsRequest: Int = 0,
     closeDetailsRequest: Int = 0,
@@ -103,8 +115,10 @@ fun MapFirstShell(
     onToggleRouteCameraFollow: () -> Unit = {},
     routePreviewReady: Boolean = false,
     routePreviewStale: Boolean = false,
+    onRestoreDraft: (() -> Unit)? = null,
     routePlanning: Boolean = false,
     routeSnapMetres: Double = 0.0,
+    onSaveDraft: () -> Unit,
     onRouteUndo: () -> Unit = {},
     onRoutePrimary: () -> Unit = {},
     onRouteStop: () -> Unit = {},
@@ -125,6 +139,7 @@ fun MapFirstShell(
         if (closeDetailsRequest > 0) detailsOpen = false
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
     val detailsScrollState = rememberScrollState()
     LaunchedEffect(modeIndex, detailsOpen) {
         // A page change inside the open details sheet starts at the top.
@@ -134,7 +149,11 @@ fun MapFirstShell(
     val heightDp = LocalConfiguration.current.screenHeightDp
     val active = modeIndex.coerceIn(0, 1)
     // Ongoing walking must remain controllable even after changing map tabs.
-    val showQuick = (modeIndex == 1 && routeStopsCount > 0) || routeActive
+    val routePanel = active == 1
+    val showQuick = routePanel || routeActive
+    val routeExpanded = routePanel && detailsOpen
+    BackHandler(enabled = controlsVisible && routeExpanded) { detailsOpen = false }
+    val density = LocalDensity.current
 
     Box(Modifier.fillMaxSize().background(p.bg)) {
         var toolbarHeight by remember { mutableIntStateOf(0) }
@@ -142,7 +161,7 @@ fun MapFirstShell(
         var walkCardHeight by remember { mutableIntStateOf(0) }
         val bottomControls = if (showQuick) maxOf(dockHeight, walkCardHeight) else dockHeight
         mapContent(if (controlsVisible) (bottomControls - toolbarHeight) / 2 else 0)
-        if (controlsVisible) {
+        if (controlsVisible && (!detailsOpen || routePanel)) {
 
         // Bottom dock: 14dp side margins, 78dp body. The map remains fully
         // interactive above and to either side of the visible controls.
@@ -154,8 +173,7 @@ fun MapFirstShell(
             backdrop,
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp)) {
-                // Expanded hit area is 44dp high, but overlaps only this small dock.
-                Box(
+                if (!routePanel) Box(
                     Modifier.fillMaxWidth().height(28.dp)
                         .pointerInput(Unit) {
                             var movement = 0f
@@ -163,7 +181,7 @@ fun MapFirstShell(
                                 onDragStart = { movement = 0f },
                                 onVerticalDrag = { change, drag ->
                                     movement += drag
-                                    if (movement < -14f) {
+                                    if (movement < -14.dp.toPx()) {
                                         change.consume()
                                         detailsOpen = true
                                     }
@@ -172,46 +190,105 @@ fun MapFirstShell(
                         }
                         .clickable { detailsOpen = true }
                         .semantics { contentDescription = "向上展開模式詳細設定" },
-                    contentAlignment = Alignment.TopCenter,
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Spacer(
-                        Modifier.padding(top = 4.dp).width(48.dp).height(4.dp)
-                            .background(p.muted.copy(alpha = .6f), RoundedCornerShape(4.dp))
-                    )
+                    PanelChevron(up = true, color = p.muted)
                 }
                 MapModeTabs(
                     active = active,
                     palette = p,
-                    onMode = onMode,
+                    onMode = { index -> if (index != active) detailsOpen = false; onMode(index) },
                     onSettings = onSettings,
                 )
             }
         }
 
         if (showQuick) {
+            val compactHeight = if (routeActive || walkStopped) 162.dp else 118.dp
+            val expandedHeight = (heightDp.dp * .48f).coerceAtLeast(compactHeight)
+            var dragHeight by remember(active, controlsVisible) { mutableStateOf<Dp?>(null) }
+            val panelHeight by animateDpAsState(
+                targetValue = dragHeight ?: if (routeExpanded) expandedHeight else compactHeight,
+                animationSpec = if (dragHeight != null) androidx.compose.animation.core.snap()
+                    else androidx.compose.animation.core.tween(NaosDesignSystem.FAST_MS),
+                label = "route-panel-height",
+            )
             val activeWalking = routeActive
             val modeStopsCount = routeStopsCount
             MapGlass(
                 dark,
-                Modifier.align(Alignment.BottomCenter).onSizeChanged { walkCardHeight = it.height }.navigationBarsPadding()
-                    .padding(start = 15.dp, end = 15.dp, bottom = 113.dp),
+                Modifier.align(Alignment.BottomCenter).onSizeChanged { walkCardHeight = it.height }
+                    .padding(start = 15.dp, end = 15.dp, bottom = with(density) { dockHeight.toDp() })
+                    .then(if (routePanel) (if (routeExpanded || dragHeight != null) Modifier.height(panelHeight) else Modifier.heightIn(min = panelHeight)) else Modifier),
                 backdrop,
             ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 8.dp),
+                Column(Modifier.fillMaxWidth().pointerInput(Unit) { /* Keep blank panel space above the map in hit testing. */ }.padding(horizontal = 9.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (routePanel) {
+                    val handle = Modifier.fillMaxWidth()
+                        .draggable(
+                            orientation = Orientation.Vertical,
+                            state = rememberDraggableState { delta ->
+                                dragHeight = ((dragHeight ?: panelHeight) - with(density) { delta.toDp() })
+                                    .coerceIn(compactHeight, expandedHeight)
+                            },
+                            onDragStopped = { velocity ->
+                                val height = dragHeight
+                                if (height != null) detailsOpen = when {
+                                    velocity < -with(density) { 220.dp.toPx() } -> true
+                                    velocity > with(density) { 220.dp.toPx() } -> false
+                                    else -> height > (compactHeight + expandedHeight) / 2
+                                }
+                                dragHeight = null
+                            },
+                        )
+                        .clickable { detailsOpen = !detailsOpen }
+                        .semantics { contentDescription = if (detailsOpen) "收合路徑面板" else "展開路徑面板" }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).then(handle).height(if (routeExpanded) 48.dp else 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center) {
+                            Spacer(Modifier.size(32.dp, 4.dp).background(p.muted, RoundedCornerShape(2.dp)))
+                            if (routeExpanded) Text("路徑草稿 · ${routeStopsCount} 個路點", color = p.ink,
+                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (routeExpanded) {
+                            IconButton(onClick = onSaveDraft, enabled = !routePlanning && !routeActive && routeStopsCount > 0,
+                                modifier = Modifier.semantics { contentDescription = "收藏路線" }) {
+                                NaosModeIcon(3, p.ink)
+                            }
+                            var menuOpen by remember { mutableStateOf(false) }
+                            Box {
+                                TextButton(onClick = { menuOpen = true },
+                                    modifier = Modifier.semantics { contentDescription = "更多路徑操作" }) { Text("⋯") }
+                                androidx.compose.material3.DropdownMenu(menuOpen, { menuOpen = false }) {
+                                    for ((title, action) in listOf(
+                                        "操作說明" to { helpOpen = true },
+                                        (if (overlayVisible) "隱藏懸浮控制" else "開啟懸浮控制") to onToggleOverlay,
+                                        "檢查權限" to onPermissions,
+                                    )) androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(title) }, onClick = { menuOpen = false; action() })
+                                }
+                            }
+                        }
+                    }
+                }
+                if (routeExpanded) {
+                    modeContent()
+                } else {
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).then(if (routePanel) Modifier.clickable { detailsOpen = true } else Modifier)) {
                         Text(
                             when {
                                 activeWalking && routePaused -> "已暫停 · 本次估算"
                                 activeWalking -> "行走中 · 本次估算"
                                 walkStopped && routeArrivalConfirmed -> "已抵達終點 · 本次估算"
                                 walkStopped -> "已結束 · 本次估算"
-                                else -> "下一個路點"
+                                else -> "路線草稿"
                             },
                             color = p.muted, fontSize = 11.sp, maxLines = 1,
                         )
@@ -220,7 +297,7 @@ fun MapFirstShell(
                                 activeWalking || walkStopped -> "${walkEstimatedSteps} 步"
                                 routePlanning -> "正在規劃…"
                                 routePreviewReady -> "已規劃 · 請確認"
-                                else -> "第 ${modeStopsCount + 1} 點"
+                                else -> "${modeStopsCount} 個路點"
                             },
                             color = if (activeWalking) Color(
                                 if (routePaused) BeeActionColors.PAUSED_BLUE
@@ -244,19 +321,15 @@ fun MapFirstShell(
                             Color(BeeActionColors.STOP_RED) else p.soft,
                         contentColor = if (activeWalking)
                             Color(BeeActionColors.ON_DANGER) else p.ink,
-                        modifier = Modifier.height(48.dp),
+                        modifier = Modifier.size(48.dp).semantics {
+                            contentDescription = if (activeWalking) "停止" else "撤銷最後加入的路點"
+                        },
                     ) {
-                        Row(Modifier.padding(horizontal = if (activeWalking) 12.dp else 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
                             NaosActionIcon(
                                 if (activeWalking) NaosActionGlyph.STOP else NaosActionGlyph.UNDO,
                                 if (activeWalking) Color(BeeActionColors.ON_DANGER) else p.ink,
                             )
-                            if (activeWalking) {
-                                Text("停止", color = Color(BeeActionColors.ON_DANGER),
-                                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
                         }
                     }
                     Surface(
@@ -268,11 +341,13 @@ fun MapFirstShell(
                             else Color(BeeActionColors.START_GREEN),
                         contentColor = if (!activeWalking && !routePreviewReady) p.onAccent
                             else Color(BeeActionColors.ON_BRIGHT),
-                        modifier = Modifier.height(48.dp),
+                        modifier = if (activeWalking) Modifier.size(48.dp).semantics {
+                            contentDescription = if (routePaused) "繼續" else "暫停"
+                        } else Modifier.height(48.dp),
                     ) {
                         Row(Modifier.padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
                             val controlInk = if (!activeWalking && !routePreviewReady) p.onAccent
                                 else Color(BeeActionColors.ON_BRIGHT)
                             NaosActionIcon(
@@ -283,9 +358,7 @@ fun MapFirstShell(
                                 },
                                 controlInk,
                             )
-                            Text(when {
-                                activeWalking && routePaused -> "繼續"
-                                activeWalking -> "暫停"
+                            if (!activeWalking) Text(when {
                                 routePlanning -> "取消規劃"
                                 routePreviewReady -> "開始"
                                 routePreviewStale -> "重新規劃"
@@ -295,8 +368,11 @@ fun MapFirstShell(
                         }
                     }
                 }
+                onRestoreDraft?.let { restore ->
+                    androidx.compose.material3.TextButton(onClick = restore) { Text("復原載入前的草稿") }
+                }
                 if (!activeWalking && walkStopped && routeArrivalConfirmed) {
-                    Text("路徑已完成 · 手機已確認抵達終點", color = Color(BeeActionColors.START_GREEN),
+                    Text("路線已完成 · 手機已確認抵達終點", color = Color(BeeActionColors.START_GREEN),
                         fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 }
                 if (!activeWalking && routePreviewReady && routeSnapMetres > 40.0) {
@@ -334,6 +410,7 @@ fun MapFirstShell(
                     }
                 }
                 }
+                }
             }
         }
 
@@ -346,10 +423,9 @@ fun MapFirstShell(
             dismissEditingToken = coordinateInputDismissToken,
             editingBlocked = detailsOpen || mapExplore,
             modeTitle = modeTitle,
-            onHome = {
-                detailsOpen = false
-                onHome()
-            },
+            routeHint = routeHint,
+            onToggleOverlay = onToggleOverlay,
+            overlayVisible = overlayVisible,
             dark = dark,
             modifier = Modifier.align(Alignment.TopCenter)
                 .onSizeChanged { toolbarHeight = it.height }
@@ -369,10 +445,10 @@ fun MapFirstShell(
             }
         }
 
-        Column(
+        if (!routeExpanded) Column(
             modifier = Modifier.align(Alignment.BottomEnd)
-                .navigationBarsPadding().padding(end = 16.dp,
-                    bottom = if (showQuick) 224.dp else 132.dp),
+                .padding(end = 16.dp,
+                    bottom = if (showQuick && walkCardHeight > 0) with(density) { walkCardHeight.toDp() } + 4.dp else 132.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.End,
         ) {
@@ -395,7 +471,7 @@ fun MapFirstShell(
                 }
             }
             CurrentLocationMapButton(
-                onClick = onCurrentLocation,
+                onClick = { detailsOpen = false; onCurrentLocation() },
                 dark = dark,
                 backdrop = backdrop,
             )
@@ -411,10 +487,22 @@ fun MapFirstShell(
             else "依序點地圖加入路點，最多 15 點。先規劃道路並確認預覽，再開始。長按左側手柄拖移路點，點座標查看，右側刪除。規劃、行走或暫停時路點唯讀。") },
         confirmButton = { TextButton(onClick = { helpOpen = false }) { Text("關閉") } },
     )
-    if (controlsVisible && detailsOpen) {
+    if (controlsVisible && detailsOpen && !routePanel) {
         ModalBottomSheet(
             onDismissRequest = { detailsOpen = false },
             sheetState = sheetState,
+            contentWindowInsets = {
+                if (active == 1) WindowInsets(0, 0, 0, 0)
+                else androidx.compose.material3.BottomSheetDefaults.windowInsets
+            },
+            dragHandle = {
+                IconButton(onClick = { scope.launch {
+                    sheetState.hide()
+                    if (!sheetState.isVisible) detailsOpen = false
+                } }, modifier = Modifier.size(48.dp).semantics { contentDescription = "收合面板，返回地圖" }) {
+                    PanelChevron(up = false, color = p.muted)
+                }
+            },
             containerColor = p.surface,
             contentColor = p.ink,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -431,10 +519,6 @@ fun MapFirstShell(
                     Text("?", fontSize = 20.sp, color = p.ink)
                 }
                 IconButton(
-                    onClick = { detailsOpen = false; onSettings() },
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = "開啟設定" },
-                ) { NaosUtilityIcon(0, p.ink) }
-                IconButton(
                     onClick = onToggleOverlay,
                     modifier = Modifier.size(48.dp)
                         .background(if (overlayVisible) p.soft else Color.Transparent,
@@ -449,7 +533,9 @@ fun MapFirstShell(
             }
             Column(
                 Modifier.fillMaxWidth()
-                    .heightIn(max = (heightDp - 230).coerceIn(175, 580).dp)
+                    // Size the scrolling content, leaving the modal window anchored to the bottom.
+                    .then(if (active == 1) Modifier.height((heightDp - 240).coerceIn(64, 580).dp)
+                        else Modifier.heightIn(max = (heightDp - 230).coerceIn(175, 580).dp))
                     // Horizontal swipe switches the sheet's functional page.
                     // Map swipes are left to the map surface outside this sheet.
                     .swipeModes(active, onMode)
@@ -463,10 +549,21 @@ fun MapFirstShell(
                 palette = p,
                 onMode = onMode,
                 onSettings = { detailsOpen = false; onSettings() },
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+                modifier = Modifier.then(if (active == 1) Modifier.navigationBarsPadding() else Modifier)
+                    .padding(horizontal = 12.dp, vertical = 3.dp),
                 height = 64.dp,
             )
             Spacer(Modifier.height(8.dp))
         }
+    }
+}
+
+@Composable
+private fun PanelChevron(up: Boolean, color: Color) {
+    Canvas(Modifier.size(24.dp, 12.dp)) {
+        val edge = size.height * if (up) .8f else .2f
+        val middle = Offset(center.x, size.height - edge)
+        drawLine(color, Offset(2.dp.toPx(), edge), middle, 2.dp.toPx(), StrokeCap.Round)
+        drawLine(color, middle, Offset(size.width - 2.dp.toPx(), edge), 2.dp.toPx(), StrokeCap.Round)
     }
 }

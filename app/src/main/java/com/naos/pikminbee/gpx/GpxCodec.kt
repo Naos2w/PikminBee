@@ -9,10 +9,12 @@ import org.w3c.dom.Node
 import org.xml.sax.InputSource
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.StringReader
 import java.io.InputStream
 import java.util.TreeSet
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.ParserConfigurationException
 import kotlin.math.cos
 import java.util.Locale
 
@@ -22,12 +24,15 @@ data class GpxImport(
     val stops: List<Coordinate>,
     val originalPoints: Int,
     val sourceType: String,
+    val origin: Coordinate? = null,
+    val loop: Boolean = false,
 ) {
     val simplified: Boolean get() = stops.size < originalPoints
 }
 
 /** GPX 1.1 route/track waypoints only. Tracks are sampled as route stops, not replayed verbatim. */
 object GpxCodec {
+    private const val EXTENSION_NS = "urn:pikminbee:gpx:1"
     const val MAX_BYTES = 2 * 1024 * 1024
     const val MAX_TRACK_POINTS = 5_000
     const val MAX_ROUTE_STOPS = 15
@@ -41,7 +46,7 @@ object GpxCodec {
         if (bytes.isEmpty() || bytes.size > MAX_BYTES) throw GpxException("GPX 檔案空白或超過 2 MB")
         val factory = DocumentBuilderFactory.newInstance()
         factory.isNamespaceAware = true
-        try {
+        val input = try {
             factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
             factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
@@ -49,11 +54,27 @@ object GpxCodec {
             factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
             factory.isXIncludeAware = false
             factory.isExpandEntityReferences = false
-        } catch (_: Exception) {
-            throw GpxException("目前裝置無法安全解析 GPX，已拒絕此檔案")
+            InputSource(ByteArrayInputStream(bytes))
+        } catch (_: ParserConfigurationException) {
+            // Android Harmony lacks the JAXP feature flags. Inspect and parse the same
+            // character stream so an encoding declaration cannot conceal a document type.
+            val charset = when {
+                bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> Charsets.UTF_16BE
+                bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> Charsets.UTF_16LE
+                else -> Charsets.UTF_8
+            }
+            val xml = try {
+                charset.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
+            } catch (_: java.nio.charset.CharacterCodingException) {
+                throw GpxException("請以 UTF-8 或帶 BOM 的 UTF-16 編碼儲存 GPX")
+            }
+            if ('\u0000' in xml || "<!DOCTYPE" in xml) throw GpxException("GPX 不允許 DOCTYPE 或無效字元")
+            InputSource(StringReader(xml))
         }
         val document = try {
-            factory.newDocumentBuilder().parse(InputSource(ByteArrayInputStream(bytes)))
+            val builder = factory.newDocumentBuilder()
+            builder.setEntityResolver { _, _ -> throw org.xml.sax.SAXException("GPX 不允許外部實體") }
+            builder.parse(input)
         } catch (_: Exception) {
             throw GpxException("GPX XML 格式錯誤，或包含不安全的實體／DOCTYPE")
         }
@@ -124,7 +145,15 @@ object GpxCodec {
         val mode = if (marker == "pikminbee:flowers") WalkMode.FLOWERS
             else if (marker == "pikminbee:route") WalkMode.ROUTE else defaultMode
         val stops = if (sourceType == "trk") simplifyTrack(points) else points
-        return GpxImport(name, mode, stops, points.size, sourceType)
+        val metadata = route?.let { children(it, "extensions").firstOrNull() }
+            ?.let { children(it, "route").singleOrNull { node -> node.namespaceURI == EXTENSION_NS } }
+        val origin = metadata?.takeIf { it.hasAttribute("lat") || it.hasAttribute("lon") }?.let {
+            val lat = it.getAttribute("lat").toDoubleOrNull()
+            val lon = it.getAttribute("lon").toDoubleOrNull()
+            if (lat == null || lon == null) throw GpxException("收藏起點座標無效")
+            Coordinate(lat, lon)
+        }
+        return GpxImport(name, mode, stops, points.size, sourceType, origin, metadata?.getAttribute("loop") == "true")
     }
 
     fun encode(route: SavedRoute): ByteArray {
@@ -134,6 +163,12 @@ object GpxCodec {
             append("<gpx version=\"1.1\" creator=\"PikminBee\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
             append("  <rte>\n    <name>").append(xmlEscape(route.name)).append("</name>\n")
             append("    <type>").append(type).append("</type>\n")
+            if (route.origin != null || route.loop) {
+                append("    <extensions><bee:route xmlns:bee=\"").append(EXTENSION_NS)
+                    .append("\" loop=\"").append(route.loop).append("\"")
+                route.origin?.let { append(" lat=\"").append(it.latitude).append("\" lon=\"").append(it.longitude).append("\"") }
+                append("/></extensions>\n")
+            }
             route.stops.forEach {
                 append("    <rtept lat=\"")
                     .append(String.format(Locale.US, "%.8f", it.latitude))

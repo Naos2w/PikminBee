@@ -273,6 +273,7 @@ fun HealthConnectReadSettings(palette: NaosPalette) {
                 HealthDashboardPolicy.syncLabel(source, syncEnabled, writeAllowed, providerAvailable, pending, syncBusy)) {
                 if (canWrite || syncEnabled) {
                     Switch(checked = syncEnabled,
+                        modifier = Modifier.semantics { contentDescription = "健康資料同步" },
                         enabled = syncEnabled || (canWrite && writeAllowed),
                         onCheckedChange = ::changeSync)
                 }
@@ -282,7 +283,9 @@ fun HealthConnectReadSettings(palette: NaosPalette) {
             }
             HorizontalDivider(color = palette.stroke)
             HealthRow(palette, NaosActionGlyph.MORE, "懸浮視窗步數", "預設顯示 · 展開時更新") {
-                Switch(checked = overlayEnabled, onCheckedChange = {
+                Switch(checked = overlayEnabled,
+                    modifier = Modifier.semantics { contentDescription = "懸浮視窗步數" },
+                    onCheckedChange = {
                     displayPrefs.setShowOverlaySteps(it); overlayEnabled = it
                 })
             }
@@ -372,6 +375,15 @@ fun HealthConnectReadSettings(palette: NaosPalette) {
                             Text("本機今日記錄：${number(recorded.coerceAtLeast(0L))} 步", color = foreground)
                             Text("待同步感測器紀錄：$pending 筆", color = foreground)
                             Text("最近同步：$syncNote", color = muted)
+                            if ((pending > 0 || routePending > 0) && !providerAvailable) {
+                                Text("Health Connect 目前無法使用，待同步紀錄會保留。", color = muted)
+                            } else if ((pending > 0 || routePending > 0) && !writeAllowed) {
+                                TextButton(onClick = { detail = "permissions" }) { Text("設定步數寫入權限") }
+                            } else if (pending > 0 && source != RealStepSource.PHONE_STEP_SENSOR) {
+                                Text("目前使用其他步數來源，手機感測器紀錄會保留，暫時無法同步。", color = muted)
+                            } else if (pending > 0 && !syncEnabled) {
+                                TextButton(onClick = { detail = null }) { Text("返回健康頁開啟健康資料同步") }
+                            }
                             TextButton(enabled = canWrite && syncEnabled && writeAllowed && pending > 0 && !syncBusy, onClick = {
                                 syncBusy = true
                                 scope.launch {
@@ -399,16 +411,16 @@ fun HealthConnectReadSettings(palette: NaosPalette) {
                         }
                         else -> {
                             Text("待同步感測器紀錄：$pending 筆", color = foreground)
-                            TextButton(enabled = pending > 0 && !sensor.tracking && !syncEnabled && !syncBusy,
+                            if (pending > 0) TextButton(enabled = !sensor.tracking && !syncEnabled && !syncBusy,
                                 onClick = { confirmDiscard = "sensor" }) { Text("清除未同步感測器紀錄") }
                             HorizontalDivider(color = palette.stroke)
                             Text("待同步路線估算：$routePending 筆", color = foreground)
-                            TextButton(enabled = routePending > 0 && !writeAllowed && !routeSyncBusy &&
+                            if (routePending > 0) TextButton(enabled = !writeAllowed && !routeSyncBusy &&
                                 routePhase != com.naos.pikminbee.domain.WalkPhase.MOVING && routePhase != com.naos.pikminbee.domain.WalkPhase.PAUSED,
                                 onClick = { confirmDiscard = "route" }) { Text("清除未同步路線估算") }
                             HorizontalDivider(color = palette.stroke)
                             Text("舊版估算紀錄：$legacyPending 筆未同步／$legacySynced 筆歷史已同步；不自動重傳。", color = muted)
-                            TextButton(enabled = legacyPending > 0, onClick = { confirmDiscard = "estimate" }) {
+                            if (legacyPending > 0) TextButton(onClick = { confirmDiscard = "estimate" }) {
                                 Text("清除舊版未同步估算紀錄")
                             }
                             ledger.legacyTodaysCount()?.let { previous ->

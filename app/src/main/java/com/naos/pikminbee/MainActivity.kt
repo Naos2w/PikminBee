@@ -1,5 +1,6 @@
 package com.naos.pikminbee
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -174,7 +175,7 @@ class MainActivity : ComponentActivity() {
 private enum class BeePage { MAP, SETTINGS, PERMISSIONS }
 
 private enum class ToolTab(val label: String) {
-    TELEPORT("瞬移"), ROUTE("路徑")
+    TELEPORT("瞬移"), ROUTE("路線")
 }
 
 @Composable
@@ -230,7 +231,7 @@ private fun PikminBeeScreen() {
     val controlsScroll = rememberScrollState()
     var latitudeText by remember { mutableStateOf(selected.latitude.toString()) }
     var longitudeText by remember { mutableStateOf(selected.longitude.toString()) }
-    var tab by remember {
+    var tab by rememberSaveable {
         val requestedMode = (context as? MainActivity)?.intent
             ?.getIntExtra(MainActivity.EXTRA_OPEN_MODE, -1) ?: -1
         mutableStateOf(
@@ -242,17 +243,19 @@ private fun PikminBeeScreen() {
         )
     }
     LaunchedEffect(tab) { controlsScroll.scrollTo(0) }
-    var showWifiPanel by remember {
+    var showWifiPanel by rememberSaveable {
         mutableStateOf((context as? MainActivity)?.intent
             ?.getBooleanExtra(MainActivity.EXTRA_OPEN_WIFI_SETTINGS, false) == true)
     }
     var places by remember { mutableStateOf(prefs.places()) }
-    var showFavourites by remember { mutableStateOf(false) }
+    var showFavourites by rememberSaveable { mutableStateOf(false) }
     var backfillingPlaces by remember { mutableStateOf(false) }
     var backfillResult by remember { mutableStateOf("") }
+    var lastBatchPlaceId by rememberSaveable { mutableStateOf<Long?>(null) }
     var savingPlace by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("地圖點一下就能選擇位置") }
     val routeDraft by RouteDraftState.routeSnapshot.collectAsState()
+    var replacedDraft by remember { mutableStateOf<com.naos.pikminbee.data.RouteDraftSnapshot?>(null) }
     val roadStops by remember { derivedStateOf { routeDraft.stops } }
     val savedRoutes by SavedRouteState.routes.collectAsState()
     val planning by RouteDraftState.planning.collectAsState()
@@ -337,8 +340,8 @@ private fun PikminBeeScreen() {
             runCatching {
                 context.startService(MockLocationService.command(
                     context, MockLocationService.ACTION_SHOW_OVERLAY))
-            }.onFailure { message = "無法開啟懸浮蜜蜂：${it.message}" }
-            message = "懸浮權限已授予，正在顯示蜜蜂控制"
+            }.onSuccess { message = "懸浮權限已授予，正在顯示蜜蜂控制" }
+                .onFailure { message = "無法開啟懸浮蜜蜂：${it.message}" }
         } else {
             message = "尚未授權顯示在其他應用程式上層，可稍後再開啟"
         }
@@ -360,18 +363,28 @@ private fun PikminBeeScreen() {
     }
 
     var importMode by remember { mutableStateOf(WalkMode.ROUTE) }
-    var exportRouteId by remember { mutableStateOf<String?>(null) }
+    var exportRouteId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingSimplifiedGpx by remember { mutableStateOf<GpxImport?>(null) }
+
+    var gpxFeedback by rememberSaveable { mutableStateOf("") }
+    fun reportGpx(result: String) {
+        gpxFeedback = result
+        message = result
+    }
 
     fun acceptImportedGpx(imported: GpxImport) {
         runCatching {
             // Legacy flower-tagged GPX remains usable as an ordinary route.
-            val route = prefs.addSavedRoute(imported.name, WalkMode.ROUTE, imported.stops)
-            prefs.loadSavedRouteIntoDraft(route)
+            prefs.addSavedRoute(imported.name, WalkMode.ROUTE, imported.stops, imported.origin, imported.loop)
+        }.onSuccess { route ->
+            runCatching { prefs.loadSavedRouteIntoDraft(route) }.onFailure {
+                reportGpx("已收藏「" + route.name + "」，目前無法載入草稿。可稍後從收藏載入。")
+                return
+            }
             tab = ToolTab.ROUTE
-            message = "已匯入並收藏「" + route.name + "」，共 " + route.stops.size + " 個路點"
+            reportGpx("已匯入並收藏「" + route.name + "」，共 " + route.stops.size + " 個路點")
         }.onFailure {
-            message = "GPX 匯入失敗：" + (it.message ?: "無法儲存收藏")
+            reportGpx("GPX 匯入失敗：" + (it.message ?: "無法儲存收藏"))
         }
     }
 
@@ -388,8 +401,12 @@ private fun PikminBeeScreen() {
                     pendingSimplifiedGpx = imported
                     message = "此 GPX 軌跡需要簡化路點，請確認是否匯入"
                 } else acceptImportedGpx(imported)
-            } catch (e: Exception) {
-                message = "GPX 匯入失敗：" + (e.message ?: "檔案格式無效")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GpxCodec.GpxException) {
+                reportGpx("GPX 匯入失敗：" + e.message)
+            } catch (_: Exception) {
+                reportGpx("無法讀取 GPX。請確認檔案可以開啟，再重新選檔。")
             }
         }
     }
@@ -399,7 +416,7 @@ private fun PikminBeeScreen() {
     ) { uri ->
         if (uri != null) {
             val route = savedRoutes.firstOrNull { it.id == exportRouteId }
-            if (route == null) message = "找不到要匯出的收藏路線"
+            if (route == null) reportGpx("找不到要匯出的收藏路線")
             else work.launch {
                 try {
                     withContext(Dispatchers.IO) {
@@ -407,9 +424,11 @@ private fun PikminBeeScreen() {
                             ?: throw IllegalArgumentException("無法寫入選取的位置")
                         stream.use { it.write(GpxCodec.encode(route)) }
                     }
-                    message = "已匯出「" + route.name + "」為 GPX"
-                } catch (e: Exception) {
-                    message = "GPX 匯出失敗：" + (e.message ?: "儲存失敗")
+                    reportGpx("已匯出「" + route.name + "」為 GPX")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    reportGpx("GPX 未完成匯出。請確認儲存空間，或改選其他位置再試。")
                 }
             }
             exportRouteId = null
@@ -459,15 +478,18 @@ private fun PikminBeeScreen() {
         }.onFailure { message = "無法改名：" + (it.message ?: "儲存錯誤") }.isSuccess
 
     fun loadRoute(route: SavedRoute) {
+        val previous = routeDraft
         if (LocationStatus.phase.value in listOf(WalkPhase.MOVING, WalkPhase.PAUSED) ||
-            !prefs.loadSavedRouteDraftIfCurrent(routeDraft.revision, route)) {
+            !prefs.loadSavedRouteDraftIfCurrent(previous.revision, route)) {
             message = "路線已變更、規劃或行走中，無法載入收藏"
             return
         }
+        replacedDraft = previous.takeIf { it.stops.isNotEmpty() &&
+            (it.stops != route.stops || it.origin != route.origin || it.loop != route.loop) }
         if (route.mode == WalkMode.FLOWERS) {
             // Migrate only the *draft*, never mutate/delete the user's saved legacy route.
             tab = ToolTab.ROUTE
-            message = "舊尋花收藏已載入一般路徑草稿；原收藏保留，請重新預覽道路"
+            message = "舊尋花收藏已載入一般路線草稿；原收藏保留，請重新預覽道路"
             return
         }
         tab = ToolTab.ROUTE
@@ -489,8 +511,7 @@ private fun PikminBeeScreen() {
     val routePlanOrigin = routeDraft.origin ?: mockPosition ?: phonePosition
     val routePreviewShown = preparedRoute?.matchesDraft(roadStops, routeDraft.loop) == true
     // Retain a valid drawing, but never relax the existing start-position check.
-    val routePreviewReady = routePreviewShown && !routeDraft.loop &&
-        preparedRoute?.isCurrent(mockPosition ?: phonePosition, roadStops, false) == true
+    val routePreviewReady = preparedRoute?.canStartAt(mockPosition ?: phonePosition, roadStops, routeDraft.loop) == true
     val routePreviewStale = routePreviewShown && !routePreviewReady
     val displayedRoad = if (tab == ToolTab.ROUTE) {
         if (activeRouteWalk) roadLine
@@ -566,7 +587,7 @@ private fun PikminBeeScreen() {
         moveMapCamera(MapCameraGeometry.fitPoints(listOf(point)))
     }
 
-    var activePage by remember {
+    var activePage by rememberSaveable {
         mutableStateOf(if ((context as? MainActivity)?.intent?.let {
                 it.getBooleanExtra(MainActivity.EXTRA_OPEN_SETTINGS, false) ||
                     it.getBooleanExtra(MainActivity.EXTRA_OPEN_WIFI_SETTINGS, false) ||
@@ -616,7 +637,7 @@ private fun PikminBeeScreen() {
 
     fun startPreparedWalk(mode: WalkMode) {
         if (mode != WalkMode.ROUTE) {
-            message = "尋花模式已移除；請使用一般路徑"
+            message = "尋花模式已移除；請使用一般路線"
             return
         }
         val ready = PreparedRouteState.get(WalkMode.ROUTE)
@@ -640,7 +661,7 @@ private fun PikminBeeScreen() {
                     MockLocationService.routeIntent(context, ready.geometry,
                         WalkSpeedState.profile.value.nominalMps, mode, loop))
             }.onSuccess {
-                message = "已使用預覽道路開始路徑行走"
+                message = "已使用預覽道路開始路線行走"
             }.onFailure {
                 message = "無法開始行走：" + (it.message ?: "請檢查系統權限")
             }
@@ -664,7 +685,7 @@ private fun PikminBeeScreen() {
             return
         }
         if (tab != ToolTab.ROUTE) {
-            message = "請先切換到路徑模式"
+            message = "請先切換到路線模式"
             return
         }
         val mode = WalkMode.ROUTE
@@ -729,10 +750,12 @@ private fun PikminBeeScreen() {
     }
 
     LaunchedEffect(settingsRequest) {
-        if (settingsRequest > 0L) activePage = BeePage.SETTINGS
+        if (settingsRequest > 0L && MainActivity.settingsRequests.compareAndSet(settingsRequest, 0L)) {
+            activePage = BeePage.SETTINGS
+        }
     }
     LaunchedEffect(wifiSettingsRequest) {
-        if (wifiSettingsRequest > 0L) {
+        if (wifiSettingsRequest > 0L && MainActivity.wifiSettingsRequests.compareAndSet(wifiSettingsRequest, 0L)) {
             showWifiPanel = true
             activePage = BeePage.SETTINGS
         }
@@ -1010,7 +1033,7 @@ private fun PikminBeeScreen() {
                     title = { Text("第 ${index + 1} 點") },
                     text = {
                         Column {
-                            Text("重新選擇位置，或從路徑中刪除此點。其餘路點會重新依序編號。")
+                            Text("重新選擇位置，或從路線中刪除此點。其餘路點會重新依序編號。")
                             if (index == 0) TextButton(
                                 enabled = !planning && !activeRouteWalk && routeStopActionRevision == routeDraft.revision,
                                 onClick = {
@@ -1048,6 +1071,13 @@ private fun PikminBeeScreen() {
                 )
             }
         }
+        val routeHint = when {
+            planning -> "規劃中，路點已鎖定"
+            walkPhase == WalkPhase.MOVING || walkPhase == WalkPhase.PAUSED -> "停止行走後可編輯路點"
+            routeEditingStopIndex != null -> "點地圖重選第 ${(routeEditingStopIndex ?: 0) + 1} 點"
+            roadStops.size >= RoutePointDraft.MAX_STOPS -> "路點已滿，可規劃路線"
+            else -> "點地圖加入第 ${roadStops.size + 1} 點"
+        }
         // Keep one native map instance after the first map visit. Settings and
         // permissions cover it in the same composition instead of destroying it.
         Box(Modifier.fillMaxSize().background(semantic.bg)) {
@@ -1056,6 +1086,7 @@ private fun PikminBeeScreen() {
                 dark = dark,
                 modeIndex = tab.ordinal,
                 modeTitle = tab.label,
+                routeHint = routeHint,
                 message = if (tab == ToolTab.ROUTE) when {
                     planning -> "正在規劃可步行道路…"
                     planningNotice.error -> planningNotice.text
@@ -1070,14 +1101,11 @@ private fun PikminBeeScreen() {
                 onCoordinateTeleport = ::applyCoordinateInput,
                 onCurrentLocation = {
                     coordinateInputDismissToken++
-                    goToCurrentMapPosition()
-                },
-                onHome = {
                     activePage = BeePage.MAP
                     mapExplore = false
                     goToCurrentMapPosition()
                 },
-                onFavourites = { showFavourites = true; coordinateInputDismissToken++ },
+                onFavourites = { gpxFeedback = ""; showFavourites = true; coordinateInputDismissToken++ },
                 openDetailsRequest = openDetailsRequest,
                 closeDetailsRequest = closeDetailsRequest,
                 onMode = { index ->
@@ -1118,9 +1146,18 @@ private fun PikminBeeScreen() {
                     }
                 },
                 routePreviewReady = routePreviewReady,
+                onRestoreDraft = replacedDraft?.takeIf { previous ->
+                    previous.revision + 1 == routeDraft.revision && !activeRouteWalk && !planning
+                }?.let { previous -> {
+                    if (LocationStatus.phase.value !in listOf(WalkPhase.MOVING, WalkPhase.PAUSED) &&
+                        prefs.restoreRouteDraftIfCurrent(previous)) message = "已復原原本的路線草稿"
+                    else message = "草稿已變更，請確認目前路線"
+                    replacedDraft = null
+                } },
                 routePreviewStale = routePreviewStale,
                 routeSnapMetres = preparedRoute?.maxSnapMetres ?: 0.0,
                 routePlanning = planning,
+                onSaveDraft = { saveRouteRevision = routeDraft.revision; saveRouteName = "" },
                 onRouteUndo = {
                     if (walkPhase !in listOf(WalkPhase.MOVING, WalkPhase.PAUSED)) {
                         when (tab) {
@@ -1179,7 +1216,7 @@ private fun PikminBeeScreen() {
                                 when (edit.outcome) {
                                     RoutePointDraft.Outcome.ADDED -> {
                                         if (commitDraft(routeDraft.revision, edit.stops))
-                                            message = "已加入第 ${edit.index + 1} 點，請選第 ${edit.stops.size + 1} 點"
+                                            message = "已加入第 ${edit.index + 1} 點"
                                     }
                                     RoutePointDraft.Outcome.REPLACED -> {
                                         if (commitDraft(routeDraft.revision, edit.stops)) {
@@ -1224,7 +1261,7 @@ private fun PikminBeeScreen() {
             )
                 },
                 modeContent = {
-                    Text(
+                    if (tab == ToolTab.TELEPORT) Text(
                         when {
                             mockPosition != null -> "🐝 目前模擬位置 · ${mockPosition!!.label()}"
                             phonePosition != null -> "● 手機目前位置 · ${phonePosition!!.label()}"
@@ -1232,14 +1269,6 @@ private fun PikminBeeScreen() {
                         },
                         color = muted, fontSize = 12.sp,
                     )
-                    if (tab == ToolTab.ROUTE) {
-                        Text(
-                            routeEditingStopIndex?.let {
-                                "點地圖重新選擇第 ${it + 1} 點；已存在的路點會保持原順序"
-                            } ?: "直接點地圖就新增第 ${roadStops.size + 1} 點，不需要再按新增",
-                            color = foreground, fontWeight = FontWeight.SemiBold,
-                        )
-                    }
                         when (tab) {
                             ToolTab.TELEPORT -> {
                                 Text("瞬移到指定位置", fontWeight = FontWeight.Bold, color = foreground)
@@ -1328,7 +1357,6 @@ private fun PikminBeeScreen() {
                                             message = "所有路點已清除"
                                         }
                                     },
-                                    onMessage = { message = it },
                                     preparedRoad = if (routePreviewShown) routeRoadPreview else emptyList(),
                                     previewCanStart = routePreviewReady,
                                     previewStale = routePreviewStale,
@@ -1355,10 +1383,6 @@ private fun PikminBeeScreen() {
                                             LocationStatus.phase.value !in listOf(WalkPhase.MOVING, WalkPhase.PAUSED))
                                             promoteFirstStopRevision = expected
                                         else message = "路線已變更或目前無法編輯，請重新確認"
-                                    },
-                                    onSaveRoute = {
-                                        saveRouteRevision = routeDraft.revision
-                                        saveRouteName = ""
                                     },
                                     onRoutePrimary = { handleJourneyPrimary() },
                                     onRouteStop = ::requestStopWalk,
@@ -1471,12 +1495,13 @@ private fun PikminBeeScreen() {
         if (showFavourites && activePage == BeePage.MAP) {
             ModalBottomSheet(
                 onDismissRequest = { showFavourites = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = semantic.surface,
                 contentColor = foreground,
                 shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
             ) {
                 FavouritesPanel(
+                    onExportLegacy = { exportFlowers.launch("PikminBee-legacy-flowers.geojson") },
                     places = places,
                     routeCount = savedRoutes.size,
                     foreground = foreground,
@@ -1511,7 +1536,7 @@ private fun PikminBeeScreen() {
                     },
                     backfillBusy = backfillingPlaces,
                     backfillMessage = backfillResult,
-                    onBackfill = {
+                    onBackfill = { selectedId ->
                         if (!backfillingPlaces) {
                             backfillingPlaces = true
                             backfillResult = "正在查詢舊收藏缺少的國家、城市及時區…"
@@ -1520,9 +1545,10 @@ private fun PikminBeeScreen() {
                                 var attempted = 0
                                 try {
                                     // Bounded, explicit batch: never poll Photon on GPS ticks.
-                                    val pending = prefs.places()
-                                        .filter(SavedPlaceMetadataPolicy::incomplete).take(5)
+                                    val pending = SavedPlaceMetadataPolicy.candidates(
+                                        prefs.places(), selectedId, lastBatchPlaceId)
                                     pending.forEach { place ->
+                                        if (selectedId == null) lastBatchPlaceId = place.id
                                         val details = placeLookup.suggest(place.coordinate)
                                         if (prefs.enrichSavedPlace(place.id, place.coordinate, details))
                                             improved++
@@ -1530,8 +1556,8 @@ private fun PikminBeeScreen() {
                                         places = prefs.places()
                                         kotlinx.coroutines.delay(900L) // courteous public API pacing
                                     }
-                                    backfillResult = "本次查詢 $attempted 筆，補齊 $improved 筆；" +
-                                        "無結果者保留原資料，可稍後再次嘗試"
+                                    backfillResult = SavedPlaceMetadataPolicy.resultMessage(attempted, improved,
+                                        selectedId?.let { id -> prefs.places().find { it.id == id } })
                                 } catch (e: Exception) {
                                     backfillResult = "補齊中斷：${e.message ?: "網路不可用"}，既有收藏不受影響"
                                 } finally {
@@ -1543,34 +1569,30 @@ private fun PikminBeeScreen() {
                     },
                     routeContent = { query ->
                         RouteLibraryPanel(
-                            mode = WalkMode.ROUTE,
-                            draft = roadStops,
+                            feedback = gpxFeedback, searching = query.isNotBlank(),
+                            needsWaypoint = roadStops.isEmpty(),
                             routes = savedRoutes.filter {
                                 query.isBlank() || it.name.contains(query, ignoreCase = true)
                             },
                             foreground = foreground, muted = muted,
-                            onSave = { name -> saveRoute(name, routeDraft.revision) },
                             onRename = ::renameRoute,
                             onLoad = { route ->
                                 loadRoute(route)
                                 showFavourites = false
                             },
                             onExport = { route ->
+                                gpxFeedback = ""
                                 exportRouteId = route.id
                                 exportGpx.launch(route.fileName())
                             },
                             onDelete = ::deleteRoute,
                             onImport = {
+                                gpxFeedback = ""
                                 importMode = WalkMode.ROUTE
                                 importGpx.launch(arrayOf(
                                     "application/gpx+xml", "application/xml", "text/xml", "*/*"))
                             },
                         )
-                        TextButton(onClick = {
-                            exportFlowers.launch("PikminBee-legacy-flowers.geojson")
-                        }) {
-                            Text("匯出舊花點資料（GeoJSON）", fontSize = 12.sp)
-                        }
                     },
                 )
             }
@@ -1612,7 +1634,7 @@ private fun PikminBeeScreen() {
                 dismissButton = {
                     TextButton(onClick = {
                         pendingSimplifiedGpx = null
-                        message = "已取消匯入，原有收藏與路點不變"
+                        reportGpx("已取消匯入，原有收藏與路點不變")
                     }) { Text("取消") }
                 },
             )

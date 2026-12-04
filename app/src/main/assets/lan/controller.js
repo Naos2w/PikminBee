@@ -9,6 +9,7 @@ let mode = "TELEPORT";
 let settingsOpen = false;
 let savedRecords = null;
 const initialCenter = {lat: 25.033, lon: 121.5654};
+let routeMapPick = null;
 let chosen = null; // A map centre is not a user-selected teleport destination.
 let current = null;
 let latest = null;
@@ -267,7 +268,9 @@ $("session-renew").addEventListener("click", async () => {
 
 function showCoordinate(point) {
   if (!Number.isFinite(point?.lat) || !Number.isFinite(point?.lon)) return;
+  routeMapPick = null;
   chosen = point;
+  updateMapPickAction();
   $("coordinate").value = point.lat.toFixed(6) + ", " + point.lon.toFixed(6);
   $("selected").textContent = "地圖選取草稿（不會自動瞬移） · " +
     point.lat.toFixed(6) + ", " + point.lon.toFixed(6);
@@ -386,6 +389,7 @@ window.addEventListener("blur", closeMapContextMenu);
 
 function updateModeView() {
   closeMapContextMenu();
+  updateMapPickAction();
   document.body.dataset.mode = settingsOpen ? "settings" : mode.toLowerCase();
   for (const [id,value] of [
     ["mode-teleport","TELEPORT"],["mode-route","ROUTE"]
@@ -402,7 +406,7 @@ function updateModeView() {
   $("route-panel").classList.toggle("hidden", settingsOpen || mode !== "ROUTE");
   $("web-settings").classList.toggle("hidden", !settingsOpen);
   $("mode-panel-title").textContent = settingsOpen ? "設定" :
-    ({TELEPORT:"瞬移",ROUTE:"路徑"}[mode] || "瞬移");
+    ({TELEPORT:"瞬移",ROUTE:"路線"}[mode] || "瞬移");
 }
 // V2: the actual map canvas fills the viewport; these controls only change
 // overlays, not the map's view, GPS provider or current route.
@@ -425,7 +429,7 @@ function setSheetState(next) {
   $("control-panel").dataset.sheet = next;
   $("sheet-handle").setAttribute("aria-expanded", String(next !== "collapsed"));
   $("sheet-summary").textContent = (settingsOpen ? "設定" :
-    ({TELEPORT:"瞬移",ROUTE:"路徑"}[mode] || "瞬移")) +
+    ({TELEPORT:"瞬移",ROUTE:"路線"}[mode] || "瞬移")) +
     (next === "collapsed" ? " · 向上展開" : " · 向下收合");
   updateCompactWalkControls();
   // A sheet is an overlay. It must not resize or pan the existing map.
@@ -455,6 +459,7 @@ function applyResponsiveLayout() {
 function selectMode(next, userAction = true) {
   if (!["TELEPORT","ROUTE"].includes(next)) return;
   const wasCurrent = !settingsOpen && mode === next;
+  if (mode !== next) routeMapPick = null;
   mode = next;
   settingsOpen = false;
   updateModeView();
@@ -487,7 +492,7 @@ $("web-settings-close").addEventListener("click", () => {
   if (deviceKind() === "mobile") setSheetState("collapsed");
 });
 $("mode-help").addEventListener("click",()=>{
-  $("mode-help-heading").textContent=settingsOpen?"設定說明":mode==="ROUTE"?"路徑操作說明":"瞬移操作說明";
+  $("mode-help-heading").textContent=settingsOpen?"設定說明":mode==="ROUTE"?"路線操作說明":"瞬移操作說明";
   $("mode-help-body").textContent=settingsOpen?"外觀設定只套用到目前瀏覽器。手機專屬設定在 Android App 管理；真實位置需手機明確同意，快照有效 30 分鐘。Wi-Fi 僅限可信私人網路，HTTP 未加密。":mode==="ROUTE"?"選取起點及路點，按加入、規劃並確認道路，再開始。最多 15 點，循環 14 點；行走中路點唯讀。按住路點左側手柄拖移；點座標查看、右側刪除；地圖路點可重新選擇。":"地圖選點或貼上 DD、DMS、DDM 座標。選點只改變選取位置，確認後才瞬移；恢復真實 GPS 會停止模擬。";
   $("mode-help-dialog").showModal();
 });
@@ -675,6 +680,18 @@ $("teleport").addEventListener("click", async () => {
 $("set-origin").addEventListener("click", async () => {
   try { await act("/api/origin", {...readCoordinate(),expectedRevision:latest?.routeRevision}); }
   catch (error) { setMessage(error.message); }
+});
+function updateMapPickAction() {
+  const visible = routeMapPick && mode === "ROUTE" && !settingsOpen && connected && remoteLinkHealthy &&
+    !$("add").disabled && !latest?.routeStops?.some(point => samePosition(point, routeMapPick, 1));
+  $("add-map-selection").classList.toggle("hidden", !visible);
+}
+$("add-map-selection").addEventListener("click", async () => {
+  const point = routeMapPick;
+  if (!point || $("add").disabled || !remoteLinkHealthy) return;
+  const added = await act("/api/points/add", {mode, ...point, expectedRevision: latest?.routeRevision});
+  if (added && routeMapPick === point) routeMapPick = null;
+  updateMapPickAction();
 });
 $("add").addEventListener("click", async () => {
   try { await act("/api/points/add", {mode,...readCoordinate(),expectedRevision:latest?.routeRevision}); }
@@ -901,8 +918,14 @@ function trustedRealPosition(state = latest) {
       !Number.isFinite(point.lat) || !Number.isFinite(point.lon) ||
       !Number.isFinite(point.capturedAtMillis) ||
       !Number.isFinite(point.expiresAtMillis) ||
-      Date.now() > point.expiresAtMillis) return null;
+      Date.now() >= point.expiresAtMillis) return null;
   return point;
+}
+function clearExpiredRealSnapshot() {
+  if (!latest?.realPosition || trustedRealPosition()) return;
+  latest.realPosition = null;
+  updateStatus();
+  renderMap();
 }
 const MAP_LOAD_TIMEOUT_MS = 15000;
 let mapWaitTimer = null;
@@ -993,6 +1016,8 @@ async function initialiseMap() {
       setRouteCameraFollow(false);
       closeMapContextMenu();
       showCoordinate({lat:e.lngLat.lat,lon:e.lngLat.lng});
+      if (mode === "ROUTE") routeMapPick = chosen;
+      updateMapPickAction();
       renderMap();
     });
     map.on("style.load", () => {
@@ -1432,13 +1457,14 @@ function updateRouteControls() {
     latest.origin.lat.toFixed(6) + ", " + latest.origin.lon.toFixed(6) :
     "尚未指定起點 · 在地圖選擇後按「設為起點」";
   $("add").disabled = !navigating || busy || stops.length >= max;
+  updateMapPickAction();
   $("set-origin").disabled = !navigating || busy;
   $("promote-first-origin").disabled = !navigating || !connected || !remoteLinkHealthy || routeEditingBusy() ||
     !stops.length || !Number.isSafeInteger(latest?.routeRevision);
   $("undo").disabled = !navigating || busy || stops.length === 0;
   $("clear").disabled = !navigating || busy || stops.length === 0;
   $("plan").disabled = !navigating || busy || !hasOrigin || stops.length === 0 || stops.length > max;
-  $("plan").textContent = hasPreview ? "重新規劃" : "規劃路徑";
+  $("plan").textContent = hasPreview ? "重新規劃" : "規劃路線";
   $("loop").disabled = !navigating || busy;
   $("save-route").disabled = !navigating || busy || !stops.length || !hasOrigin;
   $("cancel-plan").classList.toggle("hidden", !navigating || !latest?.planning);
@@ -1463,7 +1489,7 @@ function updateRouteControls() {
     : latest?.planningError ? latest.planningNotice
     : hasPreview && !ready ? "起點已變動，請重新規劃；原預覽保留。"
     : ready ? "路線已預覽。確認道路和起點後可開始。"
-    : "請先按「規劃路徑」。";
+    : "請先按「規劃路線」。";
   if (navigating && !latest?.mockPermissionReady && ready) {
     $("routehint").textContent += " 開始前仍需在手機設定精確定位及模擬位置 App。";
   }
@@ -1749,6 +1775,7 @@ async function copySavedCoordinate(value) {
 function renderSaved() {
   const list = $("saved-list");
   const previousScroll=list.scrollTop;
+  const openRouteIds=new Set([...list.querySelectorAll(".saved-route-card details[open]")].map(el=>el.dataset.routeId));
   const openMenus=new Set([...list.querySelectorAll(".saved-place-actions:not(.hidden)")].map(el=>el.dataset.placeId));
   list.replaceChildren();
   const query = $("saved-search").value.trim().toLocaleLowerCase();
@@ -1808,7 +1835,7 @@ function renderSaved() {
         if(await act("/api/saved/place/rename",{id:place.id,name:next}))await refreshSaved();
       }),savedAction("複製座標",()=>copySavedCoordinate(coordinate)));
       if(!place.countryCode||!place.countryName||!place.city||!place.timeZoneId||clock.textContent==="—/— —:—")
-        actions.append(savedAction("補齊舊收藏（批次）",()=>$("saved-enrich-button").click()));
+        actions.append(savedAction("補齊此地點資料",()=>enrichSavedPlaces(place.id)));
       const remove=savedAction("刪除",async()=>{
         if(!confirm("確定刪除「"+name+"」？不會變更 GPS"))return;
         if(await act("/api/saved/place/delete",{id:place.id}))await refreshSaved();
@@ -1820,18 +1847,22 @@ function renderSaved() {
     for(const route of routes){
       const card=document.createElement("article");card.className="saved-card saved-route-card";
       const name=route.name||"未命名路線";
-      card.append(labelledText(name,"strong"));
-      card.append(labelledText((route.stops||[]).length+" 個路點 · "+
-        (route.mode==="FLOWERS"?"舊收藏":route.loop?"循環":"道路")+
-        (route.origin?" · 已儲存起點":" · 未儲存起點")));
-      const actions=document.createElement("div");actions.className="row";
-      actions.append(savedAction("載入",async()=>{
+      const info=document.createElement("div");info.className="saved-route-info";
+      info.append(labelledText(name,"strong"),labelledText((route.stops||[]).length+" 個路點","small"));
+      const more=document.createElement("details");
+      more.name="saved-route-options";more.dataset.routeId=String(route.id);
+      more.open=openRouteIds.has(more.dataset.routeId);
+      const toggle=labelledText("⋯","summary");toggle.setAttribute("aria-label",name+" 的更多操作");
+      const actions=document.createElement("div");actions.className="saved-route-actions";
+      more.append(toggle,actions);
+      card.append(info,savedAction("載入",async()=>{
         if (!confirm("載入「"+name+"」並替換目前路線草稿？不會移動定位。")) return;
         if(await act("/api/saved/load",{id:route.id,expectedRevision:latest?.routeRevision})){
           $("saved-dialog").close();selectMode("ROUTE");
           setMessage("收藏路線已載入，請先預覽步行道路");
         }
-      }),savedAction("改名",async()=>{
+      }),more);
+      actions.append(savedAction("改名",async()=>{
         const proposed=prompt("修改收藏路線名稱",name);
         if(proposed===null)return;
         const next=proposed.trim();
@@ -1841,7 +1872,7 @@ function renderSaved() {
       const remove=savedAction("刪除",async()=>{
         if(confirm("確定刪除「"+name+"」？不會變更目前草稿或定位。")) await changeSavedRoute("delete",{id:route.id});
       });remove.classList.add("danger");actions.append(remove);
-      card.append(actions);list.append(card);
+      list.append(card);
     }
     if (!routes.length) list.append(labelledText("沒有符合條件的收藏路線"));
   }
@@ -1976,10 +2007,12 @@ $("saved-save").addEventListener("click",async()=>{
     $("saved-new-status").textContent=error.message||"儲存失敗";
   }finally{$("saved-save").disabled=false;}
 });
-$("saved-enrich-button").addEventListener("click",async()=>{
+$("saved-enrich-button").addEventListener("click",()=>enrichSavedPlaces());
+async function enrichSavedPlaces(id){
+  if($("saved-enrich-button").disabled)return;
   $("saved-enrich-button").disabled=true;
   try {
-    const result=await call("/api/saved/place/enrich","POST",{});
+    const result=await call("/api/saved/place/enrich","POST",id==null?{}:{id});
     $("saved-enrich-status").textContent=result.message||
       "正在補齊缺少的國家、城市與時區";
     // Bound polling. Preserve scroll and expanded cards while metadata updates.
@@ -1993,7 +2026,7 @@ $("saved-enrich-button").addEventListener("click",async()=>{
   }catch(error){
     $("saved-enrich-status").textContent=error.message||"資料補齊失敗";
   }finally{$("saved-enrich-button").disabled=false;}
-});
+}
 $("show-saved").addEventListener("click",()=>{
   savedRecords=null;
   savedLookupGeneration++;
@@ -2021,10 +2054,11 @@ function scheduleSavedClockRefresh() {
     60000-Date.now()%60000);
 }
 scheduleSavedClockRefresh();
-setInterval(updateSessionExpiry,1000);
+setInterval(() => { updateSessionExpiry(); clearExpiredRealSnapshot(); },1000);
 setInterval(() => { if (!document.hidden && connected && token) refresh(); }, 2000);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
+    clearExpiredRealSnapshot();
     refreshSavedClocks();
     if (token) refresh();
   }

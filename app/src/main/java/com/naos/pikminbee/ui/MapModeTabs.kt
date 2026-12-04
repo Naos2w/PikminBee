@@ -59,7 +59,7 @@ internal fun MapModeTabs(
     modifier: Modifier = Modifier,
     height: Dp = 55.dp,
 ) {
-    val labels = listOf("瞬移", "路徑", "設定")
+    val labels = listOf("瞬移", "路線", "設定")
     Row(
         modifier.fillMaxWidth().swipeModes(active, onMode),
         horizontalArrangement = Arrangement.spacedBy(4.dp),

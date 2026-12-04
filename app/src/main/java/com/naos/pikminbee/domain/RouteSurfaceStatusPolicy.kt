@@ -27,7 +27,7 @@ object RouteSurfaceStatusPolicy {
             return currentStatus
         }
         return if (visible) {
-            if (mockActive) "懸浮蜜蜂已開啟 · 可操作路徑"
+            if (mockActive) "懸浮蜜蜂已開啟 · 可操作路線"
             else "懸浮蜜蜂已開啟 · 定位測試尚未啟動"
         } else {
             if (mockActive) "懸浮控制已關閉 · 模擬定位保持"

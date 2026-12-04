@@ -7,6 +7,27 @@ import org.junit.Test
 class SavedPlaceMetadataPolicyTest {
     private val coordinate = Coordinate(35.681236, 139.767125)
 
+    @Test fun singlePlaceFeedbackUsesTheActualRemainingFieldsAndClockFallback() {
+        val park = SavedPlace(1, "公園", coordinate, "TW", "臺灣", "臺北", null)
+        assertEquals("目前依臺灣時間顯示。暫未取得時區，可稍後重試。",
+            SavedPlaceMetadataPolicy.resultMessage(1, 0, park))
+        assertEquals("當地時間暫無法顯示。暫未取得城市、時區，可稍後重試。",
+            SavedPlaceMetadataPolicy.resultMessage(1, 1, park.copy(countryCode="US", city=null)))
+        assertEquals("地點資料已補齊",
+            SavedPlaceMetadataPolicy.resultMessage(1, 1, park.copy(timeZoneId="Asia/Taipei")))
+    }
+
+    @Test fun selectedCardAndLaterBatchesReachPlacesBeyondTheFirstFive() {
+        val places = (1L..8L).map { SavedPlace(it, "地點 $it", coordinate) }
+        val first = SavedPlaceMetadataPolicy.candidates(places, null, null)
+        assertEquals(listOf(8L, 7L, 6L, 5L, 4L), first.map { it.id })
+        val remaining = places.filter { it.id != first.last().id }
+        assertEquals(listOf(3L, 2L, 1L, 8L, 7L),
+            SavedPlaceMetadataPolicy.candidates(remaining, null, 4L).map { it.id })
+        assertEquals(listOf(1L), SavedPlaceMetadataPolicy.candidates(places, 1L, null).map { it.id })
+        assertTrue(SavedPlaceMetadataPolicy.candidates(remaining, 4L, null).isEmpty())
+    }
+
     @Test fun preservesIdManuallyChosenNameAndGpsWhileEnrichingMissingFields() {
         val stored = SavedPlace(1234L, "我自己的名稱", coordinate, createdAtMillis=1222L)
         val result = SavedPlaceMetadataPolicy.enriched(stored,
