@@ -105,7 +105,7 @@ fun FavouritesPanel(
                 fontSize = 18.sp, modifier = Modifier.weight(1f))
             IconButton(onClick = if (showingRoutes) onAddRoute else onAddPlace,
                 enabled = if (showingRoutes) canAddRoute else canAddPlace && !savingPlace,
-                modifier = Modifier.semantics { contentDescription = if (showingRoutes) "收藏目前路線" else "收藏目前選取的位置" }) {
+                modifier = Modifier.semantics { contentDescription = if (showingRoutes) "收藏目前路線" else "收藏目前模擬位置" }) {
                 Text(if (!showingRoutes && savingPlace) "…" else "+", fontSize = 25.sp, color = androidx.compose.material3.LocalContentColor.current)
             }
             Box {

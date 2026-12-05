@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
@@ -137,7 +139,7 @@ fun NaosModeIcon(index: Int, tint: Color, modifier: Modifier = Modifier) {
 
 /** Shared lightweight vector glyphs; only major actions keep a short text label. */
 enum class NaosActionGlyph {
-    PLAN, PLAY, PAUSE, STOP, UNDO, REAL_GPS, VIRTUAL_GPS, FLOWER, SPEED, STEPS, REFRESH, EDIT, DONE, CLOCK, MORE, WIFI, GRIP, DELETE
+    PLAN, PLAY, PAUSE, STOP, UNDO, REAL_GPS, VIRTUAL_GPS, FLOWER, SPEED, STEPS, REFRESH, EDIT, DONE, CLOCK, MORE, WIFI, GRIP, DELETE, CLEAR
 }
 
 @Composable
@@ -237,6 +239,10 @@ fun NaosActionIcon(
                 }
                 drawPath(body, tint)
                 drawPath(cap, tint)
+            }
+            NaosActionGlyph.CLEAR -> {
+                drawLine(tint, pt(7f, 7f), pt(17f, 17f), pen, StrokeCap.Round)
+                drawLine(tint, pt(17f, 7f), pt(7f, 17f), pen, StrokeCap.Round)
             }
             NaosActionGlyph.DONE -> {
                 drawLine(tint, pt(4f, 12f), pt(10f, 18f), pen*1.3f, StrokeCap.Round)
@@ -382,7 +388,10 @@ fun CoordinateTopBar(
 
     MapGlass(dark, modifier, backdrop) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 12.dp, end = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 58.dp)
+                // Include the toolbar's gaps in hit testing above the native map.
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+                .padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -391,7 +400,11 @@ fun CoordinateTopBar(
                 modifier = Modifier.size(46.dp)
                     .semantics { contentDescription = if (overlayVisible) "隱藏懸浮控制" else "開啟懸浮控制" },
             ) { NaosBeeHomeIcon(if (overlayVisible) palette.accent else palette.ink) }
-            Column(Modifier.weight(1f)) {
+            val editArea = if (teleportEnabled && !editingBlocked && !showingEditor)
+                Modifier.clickable { editor = editor.begin(teleportEnabled, editingBlocked) }
+            else Modifier
+            Column(Modifier.weight(1f).then(editArea).heightIn(min = 48.dp),
+                verticalArrangement = Arrangement.Center) {
                 Text(modeTitle,
                     fontSize = 11.sp, color = palette.muted)
                 if (showingEditor) {
@@ -437,17 +450,22 @@ fun CoordinateTopBar(
             if (teleportEnabled && !editingBlocked) {
                 IconButton(
                     onClick = {
-                        if (showingEditor) dismissEditor()
+                        if (showingEditor) {
+                            onValueChange("")
+                            focusRequester.requestFocus()
+                            keyboard?.show()
+                        }
                         else editor = editor.begin(teleportMode = true, blocked = false)
                     },
-                    modifier = Modifier.size(42.dp).semantics {
+                    enabled = !showingEditor || value.isNotEmpty(),
+                    modifier = Modifier.size(48.dp).semantics {
                         contentDescription = if (showingEditor)
-                            "完成座標編輯並收起鍵盤" else "編輯經緯度"
+                            "清除座標" else "編輯經緯度"
                     },
                 ) {
                     NaosActionIcon(
-                        if (showingEditor) NaosActionGlyph.DONE else NaosActionGlyph.EDIT,
-                        palette.ink
+                        if (showingEditor) NaosActionGlyph.CLEAR else NaosActionGlyph.EDIT,
+                        if (showingEditor && value.isEmpty()) palette.muted else palette.ink
                     )
                 }
             }
@@ -469,10 +487,14 @@ fun CoordinateTopBar(
                 }
             }
             IconButton(
-                onClick = { dismissEditor(); onFavourites() },
-                modifier = Modifier.size(44.dp)
-                    .semantics { contentDescription = "開啟收藏地點與路線" },
-            ) { NaosModeIcon(3, palette.ink) }
+                onClick = { dismissEditor(); if (!showingEditor) onFavourites() },
+                modifier = Modifier.size(48.dp).semantics {
+                    contentDescription = if (showingEditor) "完成座標編輯並收起鍵盤" else "開啟收藏地點與路線"
+                },
+            ) {
+                if (showingEditor) NaosActionIcon(NaosActionGlyph.DONE, palette.ink)
+                else NaosModeIcon(3, palette.ink)
+            }
         }
     }
 }

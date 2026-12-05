@@ -66,6 +66,10 @@ $("route-follow").addEventListener("click", () => {
 });
 let teleportBusy = false, pendingTeleportConfirmation = null;
 let mapContextSelection = null;
+const mapContextActions = [
+  ["primary","map-context-action"], ["view","map-context-view"],
+  ["origin","map-context-origin"], ["save","map-context-save"]
+];
 const routeArrivalNotice = createRouteArrivalNotice();
 function hideRouteArrivalNotice() { $("route-arrival-notice").classList.add("hidden"); }
 function resetRouteArrivalNotice() {
@@ -299,7 +303,9 @@ function closeMapContextMenu() {
 function contextActionTarget(selection, action = "primary") {
   if (!selection || selection.mode !== mode || settingsOpen ||
       !token || token !== selection.session || !connected || !remoteLinkHealthy ||
-      !latest || Date.now() >= sessionDeadlineMs || routeEditingBusy()) return null;
+      !latest || Date.now() >= sessionDeadlineMs) return null;
+  if (action === "save") return $("map-context-save");
+  if (routeEditingBusy()) return null;
   if (mode === "ROUTE") {
     if (selection.revision !== latest.routeRevision || !Number.isSafeInteger(selection.revision)) return null;
     if (action === "view") return $("map-context-view");
@@ -311,14 +317,14 @@ function contextActionTarget(selection, action = "primary") {
   return null;
 }
 function availableContextActions(selection) {
-  return ["primary", "view", "origin"].filter(action => contextActionTarget(selection, action));
+  return mapContextActions.filter(([action]) => contextActionTarget(selection, action));
 }
 function updateMapContextMenu() {
   if (!mapContextSelection) return;
   const actions = availableContextActions(mapContextSelection);
   if (!actions.length) { closeMapContextMenu(); return; }
-  for (const [action,id] of [["primary","map-context-action"],["view","map-context-view"],["origin","map-context-origin"]])
-    $(id).classList.toggle("hidden", !actions.includes(action));
+  for (const [action,id] of mapContextActions)
+    $(id).classList.toggle("hidden", !actions.some(([available]) => available === action));
 }
 function openMapContextMenu(event) {
   const original = event.originalEvent;
@@ -343,8 +349,17 @@ function openMapContextMenu(event) {
   const rect = menu.getBoundingClientRect();
   menu.style.left = Math.max(8, Math.min(original.clientX, window.innerWidth - rect.width - 8)) + "px";
   menu.style.top = Math.max(8, Math.min(original.clientY, window.innerHeight - rect.height - 8)) + "px";
-  $(actions.includes("primary") ? "map-context-action" : actions.includes("view") ? "map-context-view" : "map-context-origin").focus({preventScroll:true});
+  $(actions[0][1]).focus({preventScroll:true});
 }
+$("map-context-save").addEventListener("click", () => {
+  const selection = mapContextSelection;
+  const valid = contextActionTarget(selection, "save");
+  closeMapContextMenu();
+  if (!valid) return;
+  openSavedPlaces();
+  const {lat,lon}=selection.point;
+  void savePlace({lat:Number(lat.toFixed(6)),lon:Number(lon.toFixed(6))});
+});
 $("map-context-action").addEventListener("click", () => {
   const selection = mapContextSelection;
   const target = contextActionTarget(selection);
@@ -1464,7 +1479,7 @@ function updateRouteControls() {
   $("undo").disabled = !navigating || busy || stops.length === 0;
   $("clear").disabled = !navigating || busy || stops.length === 0;
   $("plan").disabled = !navigating || busy || !hasOrigin || stops.length === 0 || stops.length > max;
-  $("plan").textContent = hasPreview ? "重新規劃" : "規劃路線";
+  $("plan-label").textContent = hasPreview ? "重新規劃" : "規劃路線";
   $("loop").disabled = !navigating || busy;
   $("save-route").disabled = !navigating || busy || !stops.length || !hasOrigin;
   $("cancel-plan").classList.toggle("hidden", !navigating || !latest?.planning);
@@ -1748,8 +1763,9 @@ function refreshSavedClocks() {
 let savedTab="places";
 function selectSavedTab(tab) {
   savedTab=tab==="routes"?"routes":"places";
-  $("saved-add-button").title=savedTab==="routes"?"收藏目前路線":"收藏所選位置（自動命名）";
-  $("saved-add-button").setAttribute("aria-label",savedTab==="routes"?"收藏目前路線":"收藏目前選取的位置");
+  const addLabel=savedTab==="routes"?"收藏目前路線":"收藏目前模擬位置";
+  $("saved-add-button").title=addLabel;
+  $("saved-add-button").setAttribute("aria-label",addLabel);
   $("saved-list").scrollTop=0;
   renderSaved();
 }
@@ -1920,40 +1936,54 @@ $("save-route").addEventListener("click",saveCurrentRoute);
 $("saved-add-button").addEventListener("click",async()=>{
   if ($("saved-add-button").disabled) return;
   if(savedTab==="routes"){await saveCurrentRoute();return;}
+  await savePlace();
+});
+async function savePlace(point = null) {
+  if ($("saved-add-button").disabled) return;
   pendingSavedPoint=null;savedLookupId=null;
   $("saved-editor").classList.add("hidden");
   const button = $("saved-add-button");
   const previousLabel = button.textContent;
+  const generation=++savedLookupGeneration;
+  const isCurrent=()=>generation===savedLookupGeneration&&$("saved-dialog").open;
+  button.disabled = true;
+  button.textContent = "…";
   try {
-    // Only this explicit tap may send the user-selected coordinate to Photon.
-    // Map panning / ordinary GPS state polling never triggers reverse geocoding.
-    const point=readCoordinate();
-    const generation=++savedLookupGeneration;
+    if (!point) {
+      const state=await call("/api/state");
+      if (!isCurrent()) return;
+      if (!state.mockActive || !Number.isFinite(state.position?.lat) ||
+          !Number.isFinite(state.position?.lon)) {
+        $("saved-enrich-status").textContent="目前沒有模擬位置，可在地圖按右鍵收藏指定地點";
+        return;
+      }
+      point=state.position;
+    }
     pendingSavedPoint={lat:point.lat,lon:point.lon};
     const fallback="位置 "+point.lat.toFixed(5)+", "+point.lon.toFixed(5);
     $("saved-new-position").textContent="GPS: "+point.lat.toFixed(6)+", "+point.lon.toFixed(6);
     $("saved-new-name").value=fallback;
-    button.disabled = true;
-    button.textContent = "…";
     selectSavedTab("places");
     $("saved-enrich-status").textContent = "正在查詢地標、國家、城市與時區；完成後自動收藏";
     const request=await call("/api/saved/place/lookup","POST",point);
-    if(generation!==savedLookupGeneration||!$("saved-dialog").open) return;
+    if(!isCurrent()) return;
     savedLookupId=request.lookupId;
-    for(let i=0;i<16;i++){
+    for(let i=0;i<24;i++){
       await pause(800);
-      if(generation!==savedLookupGeneration||!$("saved-dialog").open) return;
+      if(!isCurrent()) return;
       const result=await call("/api/saved/place/lookup/status","POST",{
         lookupId:savedLookupId
       });
+      if(!isCurrent()) return;
       if(result.status!=="ready")continue;
       const name=String(result.name||fallback).trim().slice(0,80)||fallback;
       await call("/api/saved/place/add","POST",{
         ...point,name,lookupId:savedLookupId
       });
-      if(generation!==savedLookupGeneration||!$("saved-dialog").open) return;
+      if(!isCurrent()) return;
       pendingSavedPoint=null;savedLookupId=null;
       await refreshSaved();
+      if(!isCurrent()) return;
       const placeDetails=[result.countryName || result.countryCode,
         result.city].filter(Boolean).join(" · ");
       $("saved-enrich-status").textContent = name===fallback
@@ -1967,19 +1997,20 @@ $("saved-add-button").addEventListener("click",async()=>{
     $("saved-new-status").textContent="地名查詢尚未完成，可改名或用座標收藏";
     $("saved-enrich-status").textContent="未取得地名；請確認備用名稱後儲存";
   }catch(error){
+    if (!isCurrent()) return;
     if (pendingSavedPoint && token) {
       savedLookupId=null;
       $("saved-editor").classList.remove("hidden");
       $("saved-new-status").textContent=error.message||"地名查詢失敗，可手動輸入";
     } else {
       $("saved-enrich-status").textContent=error.message||
-        "請先在地圖選一點或輸入有效的經緯度";
+        "無法取得目前的模擬位置";
     }
   }finally{
     button.disabled=false;
     button.textContent=previousLabel;
   }
-});
+}
 $("saved-cancel").addEventListener("click",()=>{
   savedLookupGeneration++;
   pendingSavedPoint=null;savedLookupId=null;
@@ -2027,7 +2058,7 @@ async function enrichSavedPlaces(id){
     $("saved-enrich-status").textContent=error.message||"資料補齊失敗";
   }finally{$("saved-enrich-button").disabled=false;}
 }
-$("show-saved").addEventListener("click",()=>{
+function openSavedPlaces() {
   savedRecords=null;
   savedLookupGeneration++;
   pendingSavedPoint=null;savedLookupId=null;
@@ -2039,7 +2070,8 @@ $("show-saved").addEventListener("click",()=>{
   $("saved-help-toggle").setAttribute("aria-expanded","false");
   selectSavedTab("places");
   refreshSaved();
-});
+}
+$("show-saved").addEventListener("click",openSavedPlaces);
 $("close-saved").addEventListener("click",()=>$("saved-dialog").close());
 $("saved-search").addEventListener("input",renderSaved);
 $("saved-tab-places").addEventListener("click",()=>selectSavedTab("places"));

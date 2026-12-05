@@ -779,12 +779,12 @@ private fun PikminBeeScreen() {
     LaunchedEffect(selected, selectionExplicit) {
         coordinateInput = if (selectionExplicit) selected.label() else ""
     }
-    fun saveSelectedPlace() {
+    fun saveCurrentMockPlace() {
         if (savingPlace) return
-        if (!selectionExplicit) {
-            message = "請先點地圖選取要收藏的位置"
+        val target = LocationStatus.selected.value
+        if (target == null || !LocationStatus.mockActive.value) {
+            message = "目前沒有模擬位置可收藏"
         } else {
-            val target = selected
             val alreadySaved = prefs.places().firstOrNull {
                 it.coordinate == target
             }
@@ -1321,12 +1321,12 @@ private fun PikminBeeScreen() {
                                 }
                                 TextButton(
                                     enabled = !savingPlace,
-                                    onClick = ::saveSelectedPlace
+                                    onClick = ::saveCurrentMockPlace
                                 ) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         NaosModeIcon(3, foreground)
-                                        Text(if (savingPlace) "正在自動命名…" else "一鍵收藏")
+                                        Text(if (savingPlace) "正在自動命名…" else "收藏模擬位置")
                                     }
                                 }
                             }
@@ -1508,7 +1508,7 @@ private fun PikminBeeScreen() {
                     muted = muted,
                     canAddPlace = selectionExplicit,
                     savingPlace = savingPlace,
-                    onAddPlace = ::saveSelectedPlace,
+                    onAddPlace = ::saveCurrentMockPlace,
                     initialRoutes = tab == ToolTab.ROUTE,
                     canAddRoute = roadStops.isNotEmpty() && !planning,
                     onAddRoute = {
