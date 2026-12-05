@@ -20,7 +20,7 @@ internal object PhotonReverseRequest {
         "https://photon.komoot.io/reverse?lat=" +
             "%.6f".format(Locale.US, point.latitude) +
             "&lon=" + "%.6f".format(Locale.US, point.longitude) +
-            "&radius=0.3&limit=8&lang=default"
+            "&radius=2&limit=8&lang=default"
 }
 
 /**
@@ -38,7 +38,8 @@ class PlaceLookup(context: Context) {
 
     suspend fun suggest(point: Coordinate): PlaceSuggestion = withContext(Dispatchers.IO) {
         val key = cacheKey(point)
-        cache.getString("suggest:$key", null)?.let { readCache(it) }?.let { cached ->
+        val cached = cache.getString("suggest:$key", null)?.let { readCache(it) }
+        if (cached != null && cached.displayName != PlaceSuggestionPolicy.pointLabel(point)) {
             // A successful POI lookup may have failed to resolve the time zone.
             // Retry zone resolution on the next explicit save rather than hiding
             // destination time for the full 30-day Photon name-cache lifetime.
@@ -50,7 +51,7 @@ class PlaceLookup(context: Context) {
         val base = PlaceSuggestionPolicy.nameFor(point, records)
         val suggestion = base.copy(timeZoneId = resolveZoneCached(point))
         // Do not cache network failures for a month; allow retry on the next save.
-        if ((raw?.optJSONArray("features")?.length() ?: 0) > 0) {
+        if (base.displayName != PlaceSuggestionPolicy.pointLabel(point)) {
             cache.edit().putString("suggest:$key", JSONObject()
                 .put("name", suggestion.displayName)
                 .put("countryCode", suggestion.countryCode ?: JSONObject.NULL)

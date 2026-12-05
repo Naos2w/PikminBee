@@ -23,8 +23,17 @@ class PlaceSuggestionPolicyTest {
         assertTrue(url.startsWith("https://photon.komoot.io/reverse?"))
         assertTrue(url.contains("lat=25.033000"))
         assertTrue(url.contains("lon=121.565400"))
+        assertTrue(url.contains("&radius=2&"))
         assertTrue(url.endsWith("&lang=default"))
         assertFalse(url.contains("lang=zh"))
+    }
+
+    @Test fun sparseAreaCanUseRegionalNameWithoutUsingADistantShopOrStreet() {
+        val distant = GeocodeCandidate("Far shop", Coordinate(35.692,139.770),
+            "shop", "Far Road", "Tokyo", null, "JP", "Japan")
+        val found = PlaceSuggestionPolicy.nameFor(point,listOf(distant))
+        assertEquals("Tokyo",found.displayName)
+        assertEquals("JP",found.countryCode)
     }
 
     @Test fun streetThenDistrictThenCityThenCoordinateFallback() {

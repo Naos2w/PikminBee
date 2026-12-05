@@ -846,7 +846,7 @@ body.remote-active[data-device="mobile"] .map-status-stack .location-details{
  <div id="motion-controls" class="row motion-controls" aria-label="行走控制"><button id="pause">暫停</button><button id="resume">繼續</button><button class="danger" id="stop">停止</button></div>
  <div class="hint">開始前必須先預覽路線。暫停與停止都由 Android App 執行；網頁斷線不會自動停止路線。GPS 模擬仍需在手機授予系統權限。</div>
  <div class="route-actions">
-  <div class="row"><button id="plan" class="primary">規劃路線</button><button id="cancel-plan" class="hidden" type="button">取消規劃</button></div>
+  <div class="row"><button id="plan" class="primary" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" style="vertical-align:middle" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h5a5 5 0 0 0 5-5V8M6 16V5h6"/></svg> <span id="plan-label">規劃路線</span></button><button id="cancel-plan" class="hidden" type="button">取消規劃</button></div>
   <div class="row"><button id="start" class="primary" disabled>確認開始行走</button></div>
  </div>
 </section>
@@ -858,7 +858,7 @@ body.remote-active[data-device="mobile"] .map-status-stack .location-details{
 </dialog>
 <dialog id="saved-dialog" class="saved-dialog" aria-labelledby="saved-heading">
  <div class="saved-header"><h2 id="saved-heading">收藏地點與路線</h2>
-  <button id="saved-add-button" type="button" aria-label="收藏目前選取的位置" title="收藏所選位置（自動命名）">+</button>
+  <button id="saved-add-button" type="button" aria-label="收藏目前模擬位置" title="收藏目前模擬位置">+</button>
   <button id="saved-help-toggle" type="button" aria-label="收藏操作說明與更多操作" aria-expanded="false">?</button>
   <button id="close-saved" type="button" aria-label="關閉收藏清單">✕</button>
  </div>
@@ -890,6 +890,7 @@ body.remote-active[data-device="mobile"] .map-status-stack .location-details{
    <button id="map-context-action" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path id="map-context-icon" d="M13 2 4 14h7l-1 8 10-12h-7l1-8Z"/></svg><span id="map-context-label">瞬移至此</span></button>
    <button id="map-context-view" type="button" class="hidden"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg><span>地圖移至此處</span></button>
    <button id="map-context-origin" type="button" class="hidden"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12z"/><circle cx="12" cy="9" r="2"/></svg><span>設為路線起點</span></button>
+   <button id="map-context-save" type="button" class="hidden"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></svg><span>收藏此位置</span></button>
   </div>
 <section id="renewal-notice" class="renewal-notice hidden" role="alertdialog" aria-modal="false" aria-labelledby="renewal-title" aria-describedby="renewal-countdown">
  <strong id="renewal-title">連線授權即將到期</strong>
