@@ -434,6 +434,27 @@ try{
   // The additional route-menu actions are camera/draft operations only.
   await until(()=>evaluate("!document.querySelector('#set-origin').disabled"),"origin editor ready");
   const contextAt=point=>evaluate("(()=>{const m=window.__qaRouteMap;m.fire('contextmenu',{lngLat:new (m.getCenter().constructor)("+point.lon+","+point.lat+"),originalEvent:new MouseEvent('contextmenu',{button:2,clientX:100,clientY:100,cancelable:true})});return true})()");
+  const savedPlaces=async()=> (await (await fetch(url+'/api/saved')).json()).places;
+  const placeCount=(await savedPlaces()).length;
+  const beforeSaving=await fixtureState();
+  const clickedPlace={lat:25.0152,lon:121.5152};
+  await contextAt(clickedPlace);
+  await until(contextVisible,"route menu with save action");
+  assert.equal((await savedPlaces()).length,placeCount,"opening the menu does not save");
+  await evaluate("document.querySelector('#map-context-save').click();true");
+  await until(async()=> (await savedPlaces()).length===placeCount+1,"right-click place saved");
+  assert.deepEqual((await savedPlaces()).at(-1).position,clickedPlace);
+  await until(()=>evaluate("!document.querySelector('#saved-add-button').disabled"),"save action ready again");
+
+  const differentInput="25.05, 121.51";
+  await evaluate("document.querySelector('#coordinate').value="+JSON.stringify(differentInput)+";document.querySelector('#saved-add-button').click();true");
+  await until(async()=> (await savedPlaces()).length===placeCount+2,"current simulated position saved");
+  assert.deepEqual((await savedPlaces()).at(-1).position,beforeSaving.position);
+  assert.equal(await evaluate("document.querySelector('#coordinate').value"),differentInput);
+  assert.deepEqual(await fixtureState(),beforeSaving,"saving does not mutate device or route state");
+  assert.equal(await evaluate("document.querySelector('#plan svg')?.getAttribute('aria-hidden')"),"true");
+  await evaluate("document.querySelector('#close-saved').click();true");
+
   const newOrigin={lat:25.015,lon:121.515};
   const beforeOrigin=await fixtureState();
   await contextAt(newOrigin);
@@ -458,10 +479,12 @@ try{
   await until(()=>evaluate("!document.querySelector('#set-origin').disabled"),"origin edit settled");
   await evaluate("document.querySelector('#mode-teleport').click();true");
   await rightClickMap();
-  assert.equal(await contextVisible(),false,"permission not granted: no test-position action");
+  const contextActionVisible=id=>evaluate("!document.querySelector('#map-context-"+id+"').classList.contains('hidden')");
+  assert.equal(await contextVisible(),true,"saving remains available without mock permission");
+  assert.equal(await contextActionVisible("action"),false,"permission not granted: no test-position action");
   const permission=await fetch(url+"/api/preview/mock-permission",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({approved:true})});
   assert.ok(permission.ok);
-  await until(async()=>{await rightClickMap();return await contextVisible()},"authorised synthetic test position menu");
+  await until(async()=>{await rightClickMap();return await contextVisible()&&await contextActionVisible("action")},"authorised synthetic test position menu");
   assert.equal(await evaluate("document.querySelector('#map-context-label').textContent"),"瞬移至此");
   const beforeCancel=await fixtureState();
   await evaluate("window.__contextConfirmCount=0;window.confirm=()=>{window.__contextConfirmCount++;return false};document.querySelector('#map-context-action').click();true");
@@ -481,7 +504,10 @@ try{
   await fetch(url+"/api/preview/route-state",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({scenario:"active"})});
   await until(()=>evaluate("document.querySelector('#add').disabled"),"route editing locked while active");
   await rightClickMap();
-  assert.equal(await contextVisible(),false);
+  assert.equal(await contextVisible(),true);
+  assert.equal(await contextActionVisible("save"),true);
+  for(const action of ["action","view","origin"])assert.equal(await contextActionVisible(action),false);
+  await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));true");
   console.log("Map context menu: real right-click, current-mode action, exact synthetic waypoint, cancellation/permission, Escape, outside click, viewport clamp and active-route lock verified.");
   // Completion UI is a server-confirmed, one-time event, not a PARKED guess.
   const arrivalVisible=()=>evaluate("!document.querySelector('#route-arrival-notice').classList.contains('hidden')");
@@ -554,6 +580,17 @@ try{
   await scenario("parked");
   await until(async()=>!await arrivalVisible(),"superseded arrival notice dismissed");
   console.log("Route completion notice: natural arrivals, manual stop, dismissal across polls, subsequent route and stale clearing verified.");
+  const restore=await fetch(url+"/api/control",{
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({action:"restore-real"})
+  });
+  assert.ok(restore.ok);
+  await evaluate("document.querySelector('#show-saved').click();true");
+  await until(()=>evaluate("!document.querySelector('#saved-list').textContent.includes('正在讀取收藏')"),"favourites loaded");
+  await evaluate("document.querySelector('#saved-add-button').click();true");
+  await until(()=>evaluate("document.querySelector('#saved-enrich-status').textContent.includes('目前沒有模擬位置')"),"missing simulated position feedback");
+  assert.equal((await savedPlaces()).length,placeCount+2,"no fallback to draft or real location");
+  await evaluate("document.querySelector('#close-saved').click();true");
   await session({seconds:0});
   await until(()=>evaluate("!document.body.classList.contains('remote-active') && document.querySelector('#connection').textContent==='配對已失效'"),"expired session fails closed");
   assert.equal(await renewalVisible(),false);
