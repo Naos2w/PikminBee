@@ -5,6 +5,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RouteDraftRevisionTest {
+    @Test fun pickerResultCanOnlyLoadIntoTheDraftPresentAtLaunch() {
+        val original = RouteDraftState.snapshot()
+        try {
+            val token = RouteDraftState.captureImportToken()
+            assertEquals(original.revision, RouteDraftState.revisionForImport(token))
+            assertNull(RouteDraftState.revisionForImport(null))
+            assertNull(RouteDraftState.revisionForImport("different-process:${original.revision}"))
+            RouteDraftState.publish(original.stops, original.origin, !original.loop)
+            assertNull(RouteDraftState.revisionForImport(token))
+        } finally {
+            RouteDraftState.publish(original.stops, original.origin, original.loop)
+        }
+    }
+
     @Test fun routeOptionsAndCancellationInvalidateOldOwners() {
         val old = RouteDraftState.snapshot()
         val origin = Coordinate(20.0, 120.0)

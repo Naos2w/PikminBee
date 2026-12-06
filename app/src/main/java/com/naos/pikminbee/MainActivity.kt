@@ -363,9 +363,9 @@ private fun PikminBeeScreen() {
         }.onFailure { message = "無法開啟懸浮蜜蜂：${it.message}" }
     }
 
-    var importMode by remember { mutableStateOf(WalkMode.ROUTE) }
+    var importDraftToken by rememberSaveable { mutableStateOf<String?>(null) }
     var exportRouteId by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingSimplifiedGpx by remember { mutableStateOf<GpxImport?>(null) }
+    var pendingSimplifiedGpx by remember { mutableStateOf<Pair<GpxImport, String?>?>(null) }
 
     var gpxFeedback by rememberSaveable { mutableStateOf("") }
     fun reportGpx(result: String) {
@@ -373,13 +373,19 @@ private fun PikminBeeScreen() {
         message = result
     }
 
-    fun acceptImportedGpx(imported: GpxImport) {
+    fun acceptImportedGpx(imported: GpxImport, draftToken: String?) {
+        val expectedRevision = RouteDraftState.revisionForImport(draftToken)
         runCatching {
             // Legacy flower-tagged GPX remains usable as an ordinary route.
             prefs.addSavedRoute(imported.name, WalkMode.ROUTE, imported.stops, imported.origin, imported.loop)
         }.onSuccess { route ->
-            runCatching { prefs.loadSavedRouteIntoDraft(route) }.onFailure {
-                reportGpx("已收藏「" + route.name + "」，目前無法載入草稿。可稍後從收藏載入。")
+            val loaded = runCatching {
+                expectedRevision != null &&
+                    LocationStatus.phase.value !in listOf(WalkPhase.MOVING, WalkPhase.PAUSED) &&
+                    prefs.loadSavedRouteDraftIfCurrent(expectedRevision, route)
+            }.getOrDefault(false)
+            if (!loaded) {
+                reportGpx("已收藏「" + route.name + "」，目前草稿已保留。可稍後從收藏載入。")
                 return
             }
             tab = ToolTab.ROUTE
@@ -391,17 +397,19 @@ private fun PikminBeeScreen() {
 
     // Both pickers use Android's Storage Access Framework. No broad storage permission.
     val importGpx = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val draftToken = importDraftToken
+        importDraftToken = null
         if (uri != null) work.launch {
             try {
                 val imported = withContext(Dispatchers.IO) {
                     val stream = context.contentResolver.openInputStream(uri)
                         ?: throw IllegalArgumentException("無法讀取選擇的 GPX 檔案")
-                    stream.use { GpxCodec.decode(it, importMode) }
+                    stream.use { GpxCodec.decode(it) }
                 }
                 if (imported.simplified) {
-                    pendingSimplifiedGpx = imported
+                    pendingSimplifiedGpx = imported to draftToken
                     message = "此 GPX 軌跡需要簡化路點，請確認是否匯入"
-                } else acceptImportedGpx(imported)
+                } else acceptImportedGpx(imported, draftToken)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GpxCodec.GpxException) {
@@ -415,8 +423,10 @@ private fun PikminBeeScreen() {
     val exportGpx = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/gpx+xml")
     ) { uri ->
+        val selectedRouteId = exportRouteId
+        exportRouteId = null
         if (uri != null) {
-            val route = savedRoutes.firstOrNull { it.id == exportRouteId }
+            val route = savedRoutes.firstOrNull { it.id == selectedRouteId }
             if (route == null) reportGpx("找不到要匯出的收藏路線")
             else work.launch {
                 try {
@@ -432,7 +442,6 @@ private fun PikminBeeScreen() {
                     reportGpx("GPX 未完成匯出。請確認儲存空間，或改選其他位置再試。")
                 }
             }
-            exportRouteId = null
         }
     }
 
@@ -1599,7 +1608,7 @@ private fun PikminBeeScreen() {
                             onDelete = ::deleteRoute,
                             onImport = {
                                 gpxFeedback = ""
-                                importMode = WalkMode.ROUTE
+                                importDraftToken = RouteDraftState.captureImportToken()
                                 importGpx.launch(arrayOf(
                                     "application/gpx+xml", "application/xml", "text/xml", "*/*"))
                             },
@@ -1625,7 +1634,7 @@ private fun PikminBeeScreen() {
                 dismissButton = { TextButton(onClick = { saveRouteRevision = null }) { Text("取消") } },
             )
         }
-        pendingSimplifiedGpx?.let { candidate ->
+        pendingSimplifiedGpx?.let { (candidate, draftToken) ->
             AlertDialog(
                 onDismissRequest = { pendingSimplifiedGpx = null },
                 title = { Text("簡化 GPX 軌跡再匯入？") },
@@ -1638,7 +1647,7 @@ private fun PikminBeeScreen() {
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        acceptImportedGpx(candidate)
+                        acceptImportedGpx(candidate, draftToken)
                         pendingSimplifiedGpx = null
                     }) { Text("確認匯入") }
                 },

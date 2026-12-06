@@ -12,6 +12,7 @@ import com.naos.pikminbee.domain.WalkSpeedProfile
 import com.naos.pikminbee.domain.WalkSpeedMode
 import com.naos.pikminbee.health.VirtualStridePolicy
 import com.naos.pikminbee.domain.MockGpsJitterLevel
+import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,10 +26,17 @@ data class RoutePlanningNotice(val text: String = "", val error: Boolean = false
 
 /** One in-process draft state, observed by the phone UI, web API and planner. */
 object RouteDraftState {
+    private val revisionScope = UUID.randomUUID().toString()
     val routeStops = MutableStateFlow<List<Coordinate>>(emptyList())
     private val mutableSnapshot = MutableStateFlow(RouteDraftSnapshot(emptyList(), 0))
     val routeSnapshot: kotlinx.coroutines.flow.StateFlow<RouteDraftSnapshot> = mutableSnapshot
     @Synchronized fun snapshot(): RouteDraftSnapshot = mutableSnapshot.value
+
+    // A picker result can outlive the process that issued the draft revision.
+    @Synchronized fun captureImportToken(): String = "$revisionScope:${mutableSnapshot.value.revision}"
+
+    @Synchronized fun revisionForImport(token: String?): Long? =
+        mutableSnapshot.value.revision.takeIf { token == "$revisionScope:$it" }
     private val mutablePlanning = MutableStateFlow(false)
     val planning: kotlinx.coroutines.flow.StateFlow<Boolean> = mutablePlanning
     private var planningSequence = 0L
@@ -481,13 +489,6 @@ class AppPreferences(private val context: Context) {
         persistSavedRoutes(next)
         SavedRouteState.routes.value = next
         true
-    }
-
-    fun loadSavedRouteIntoDraft(route: SavedRoute) {
-        if (route.mode == WalkMode.FLOWERS) saveFlowerDraft(route.stops)
-        else check(loadSavedRouteDraftIfCurrent(RouteDraftState.snapshot().revision, route)) {
-            "路線已變更或規劃中，請重新載入收藏"
-        }
     }
 
     private fun readSavedRoutes(): List<SavedRoute> = runCatching {
