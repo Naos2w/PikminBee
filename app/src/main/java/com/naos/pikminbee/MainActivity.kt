@@ -253,6 +253,7 @@ private fun PikminBeeScreen() {
     var backfillResult by remember { mutableStateOf("") }
     var lastBatchPlaceId by rememberSaveable { mutableStateOf<Long?>(null) }
     var savingPlace by remember { mutableStateOf(false) }
+    var placeSaveMessage by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("地圖點一下就能選擇位置") }
     val routeDraft by RouteDraftState.routeSnapshot.collectAsState()
     var replacedDraft by remember { mutableStateOf<com.naos.pikminbee.data.RouteDraftSnapshot?>(null) }
@@ -779,21 +780,26 @@ private fun PikminBeeScreen() {
     LaunchedEffect(selected, selectionExplicit) {
         coordinateInput = if (selectionExplicit) selected.label() else ""
     }
+    fun reportPlaceSave(result: String) {
+        placeSaveMessage = result
+        message = result
+    }
+
     fun saveCurrentMockPlace() {
         if (savingPlace) return
         val target = LocationStatus.selected.value
         if (target == null || !LocationStatus.mockActive.value) {
-            message = "目前沒有模擬位置可收藏"
+            reportPlaceSave("先瞬移到要收藏的位置，再按 ＋")
         } else {
             val alreadySaved = prefs.places().firstOrNull {
                 it.coordinate == target
             }
             if (alreadySaved != null) {
-                message = "這個位置已收藏為「${alreadySaved.name}」；可在收藏清單改名"
+                reportPlaceSave("已收藏為「${alreadySaved.name}」")
             } else {
                 savingPlace = true
-                message = "正在取得附近地標／商家名稱與國家、時區後收藏…"
-                // Only this explicit tap sends the selected
+                reportPlaceSave("正在查詢地名並收藏…")
+                // Only this explicit tap sends the snapshot of the current
                 // coordinate to Photon / TimeAPI, not map pans.
                 work.launch {
                     try {
@@ -814,15 +820,15 @@ private fun PikminBeeScreen() {
                             )
                         }
                         places = prefs.places()
-                        message = if (suggestion.displayName ==
+                        reportPlaceSave(if (suggestion.displayName ==
                             PlaceSuggestionPolicy.pointLabel(target))
                             "地名查詢無結果，已用座標名稱收藏；可稍後補齊資訊"
                         else "已自動命名並收藏「${suggestion.displayName}」 " +
                             listOf(suggestion.city, suggestion.countryName ?: suggestion.countryCode)
                                 .filterNot { it.isNullOrBlank() }
-                                .joinToString(" · ")
+                                .joinToString(" · "))
                     } catch (e: Exception) {
-                        message = "收藏失敗：${e.message ?: "請再試一次"}"
+                        reportPlaceSave("收藏失敗：${e.message ?: "請再試一次"}")
                     } finally {
                         savingPlace = false
                     }
@@ -1105,7 +1111,12 @@ private fun PikminBeeScreen() {
                     mapExplore = false
                     goToCurrentMapPosition()
                 },
-                onFavourites = { gpxFeedback = ""; showFavourites = true; coordinateInputDismissToken++ },
+                onFavourites = {
+                    gpxFeedback = ""
+                    if (!savingPlace) placeSaveMessage = ""
+                    showFavourites = true
+                    coordinateInputDismissToken++
+                },
                 openDetailsRequest = openDetailsRequest,
                 closeDetailsRequest = closeDetailsRequest,
                 onMode = { index ->
@@ -1506,8 +1517,8 @@ private fun PikminBeeScreen() {
                     routeCount = savedRoutes.size,
                     foreground = foreground,
                     muted = muted,
-                    canAddPlace = selectionExplicit,
                     savingPlace = savingPlace,
+                    placeSaveMessage = placeSaveMessage,
                     onAddPlace = ::saveCurrentMockPlace,
                     initialRoutes = tab == ToolTab.ROUTE,
                     canAddRoute = roadStops.isNotEmpty() && !planning,
