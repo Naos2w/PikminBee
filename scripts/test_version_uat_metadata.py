@@ -11,16 +11,16 @@ from uat_release_filename import verify_install_metadata, verified_uat_version
 PROPS = "pikminbeeUatVersion=0.35.1\npikminbeeDevVersion=0.35.2\n"
 
 
-def metadata(code=1322):
+def metadata(code=1334):
     return {"applicationId": "com.naos.pikminbee.uat", "elements": [{"versionName": "0.35.1", "versionCode": code}]}
 
 
 class InstallMetadataTests(unittest.TestCase):
     def test_first_new_code(self):
-        self.assertEqual(verify_install_metadata(metadata(), PROPS, "322"), "0.35.1")
+        self.assertEqual(verify_install_metadata(metadata(), PROPS, "334"), "0.35.1")
 
     def test_stale_codes(self):
-        for code in (1051, 1052, 1289, 1296, 1297, 1320, 1321):
+        for code in (1051, 1321, 1322, 1332, 1333):
             with self.subTest(code=code), self.assertRaises(ValueError):
                 verify_install_metadata(metadata(code), PROPS, str(code - 1000))
 
@@ -30,16 +30,16 @@ class InstallMetadataTests(unittest.TestCase):
             verify_install_metadata(metadata(2100000001), PROPS, "2099999001")
 
     def test_wrong_type(self):
-        for code in ("1322", 1322.0, True, None):
+        for code in ("1334", 1334.0, True, None):
             with self.subTest(code=code), self.assertRaises(ValueError):
-                verify_install_metadata(metadata(code), PROPS, "322")
+                verify_install_metadata(metadata(code), PROPS, "334")
 
     def test_run_number_mismatch(self):
         with self.assertRaises(ValueError):
-            verify_install_metadata(metadata(), PROPS, "323")
+            verify_install_metadata(metadata(), PROPS, "335")
 
     def test_invalid_run_number(self):
-        for number in ("0", "0322", " 322", "322.0", "-322", "", "３２２"):
+        for number in ("0", "0334", " 334", "334.0", "-334", "", "３３４"):
             with self.subTest(number=number), self.assertRaises(ValueError):
                 verify_install_metadata(metadata(), PROPS, number)
 
@@ -47,25 +47,25 @@ class InstallMetadataTests(unittest.TestCase):
         data = metadata()
         data["applicationId"] = "com.naos.pikminbee"
         with self.assertRaises(ValueError):
-            verify_install_metadata(data, PROPS, "322")
+            verify_install_metadata(data, PROPS, "334")
 
     def test_wrong_version(self):
         data = metadata()
         data["elements"][0]["versionName"] = "0.34.1"
         with self.assertRaises(ValueError):
-            verify_install_metadata(data, PROPS, "322")
+            verify_install_metadata(data, PROPS, "334")
 
     def test_invalid_output_count_or_shape(self):
         for elements in ([], [None], {}, metadata()["elements"] * 2):
             data = metadata()
             data["elements"] = elements
             with self.subTest(elements=elements), self.assertRaises(ValueError):
-                verify_install_metadata(data, PROPS, "322")
+                verify_install_metadata(data, PROPS, "334")
 
     def test_invalid_properties(self):
         for props in ("", PROPS + PROPS, PROPS.replace("0.35.2", "0.35.1")):
             with self.subTest(props=props), self.assertRaises(ValueError):
-                verify_install_metadata(metadata(), props, "322")
+                verify_install_metadata(metadata(), props, "334")
 
     def test_filename_mode_retains_existing_contract(self):
         self.assertEqual(verified_uat_version(metadata(1296)), "0.35.1")
@@ -80,11 +80,11 @@ class InstallMetadataTests(unittest.TestCase):
             command = [sys.executable, str(script), str(path)]
             name = subprocess.run(command, capture_output=True, text=True, check=True)
             self.assertEqual(name.stdout.strip(), "0.35.1")
-            verified = subprocess.run(command + ["--verify-properties", str(props), "--run-number", "322"], capture_output=True, text=True, check=True)
-            self.assertIn("1322", verified.stdout)
-            bad = subprocess.run(command + ["--verify-properties", str(props), "--run-number", "323"], capture_output=True, text=True)
+            verified = subprocess.run(command + ["--verify-properties", str(props), "--run-number", "334"], capture_output=True, text=True, check=True)
+            self.assertIn("1334", verified.stdout)
+            bad = subprocess.run(command + ["--verify-properties", str(props), "--run-number", "335"], capture_output=True, text=True)
             self.assertNotEqual(bad.returncode, 0)
-            partial = subprocess.run(command + ["--run-number", "322"], capture_output=True, text=True)
+            partial = subprocess.run(command + ["--run-number", "334"], capture_output=True, text=True)
             self.assertNotEqual(partial.returncode, 0)
 
 

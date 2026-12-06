@@ -52,15 +52,15 @@ def uatStorePassword = System.getenv('PIKMINBEE_UAT_SIGN_PASSWORD')
 if (isUat && (!uatStoreFile || !uatStorePassword)) {
     throw new GradleException('UAT signing secrets are missing; refusing a rotating debug key')
 }
-// The 0.35.1 fixed-signer UAT shipped at versionCode 1321. The monotonically
+// The 0.35.7 fixed-signer UAT shipped at versionCode 1333. The monotonically
 // increasing GitHub workflow run number must remain above that installation.
 def runNumber = System.getenv('GITHUB_RUN_NUMBER')
 if (isUat && !(runNumber ==~ /[1-9]\d*/)) {
     throw new GradleException('Signed UAT builds require a positive GITHUB_RUN_NUMBER')
 }
 def uatInstallCode = isUat ? 1000L + runNumber.toLong() : 0L
-if (isUat && (uatInstallCode <= 1321L || uatInstallCode > 2100000000L)) {
-    throw new GradleException('UAT versionCode must exceed shipped 1321 and fit Android limits')
+if (isUat && (uatInstallCode <= 1333L || uatInstallCode > 2100000000L)) {
+    throw new GradleException('UAT versionCode must exceed shipped 1333 and fit Android limits')
 }
 def devInstallCode = devParts[0] * 1_000_000 + devParts[1] * 1_000 + devParts[2]
 
