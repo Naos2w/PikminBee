@@ -5,6 +5,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RouteDraftRevisionTest {
+    @Test fun acceptedReplanningClearsOldPreviewEvenIfItFailsOrIsCancelled() {
+        val original = RouteDraftState.snapshot()
+        val originalPreview = PreparedRouteState.route.value
+        val origin = Coordinate(20.0, 120.0)
+        val stop = Coordinate(20.01, 120.01)
+        val preview = com.naos.pikminbee.domain.PreparedWalkingRoute(origin, listOf(stop), listOf(origin, stop))
+        try {
+            RouteDraftState.publish(listOf(stop), origin, false)
+            val draft = RouteDraftState.snapshot()
+            PreparedRouteState.route.value = preview
+            assertNull(RouteDraftState.beginPlanning(draft.revision + 1))
+            assertSame(preview, PreparedRouteState.route.value)
+
+            val owner = RouteDraftState.beginPlanning(draft.revision)!!
+            assertNull(PreparedRouteState.route.value)
+            RouteDraftState.finishPlanning(owner, RoutePlanningNotice("規劃失敗", error = true))
+            assertNull(PreparedRouteState.route.value)
+            assertEquals(draft, RouteDraftState.snapshot())
+
+            PreparedRouteState.route.value = preview
+            assertNotNull(RouteDraftState.beginPlanning(draft.revision))
+            assertTrue(RouteDraftState.cancelPlanning())
+            assertNull(PreparedRouteState.route.value)
+            assertEquals(draft, RouteDraftState.snapshot())
+        } finally {
+            RouteDraftState.cancelPlanning()
+            RouteDraftState.publish(original.stops, original.origin, original.loop)
+            PreparedRouteState.route.value = originalPreview
+        }
+    }
+
     @Test fun pickerResultCanOnlyLoadIntoTheDraftPresentAtLaunch() {
         val original = RouteDraftState.snapshot()
         try {

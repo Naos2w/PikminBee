@@ -367,9 +367,9 @@ private fun PikminBeeScreen() {
     var exportRouteId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingSimplifiedGpx by remember { mutableStateOf<Pair<GpxImport, String?>?>(null) }
 
-    var gpxFeedback by rememberSaveable { mutableStateOf("") }
-    fun reportGpx(result: String) {
-        gpxFeedback = result
+    var routeLibraryFeedback by rememberSaveable { mutableStateOf("") }
+    fun reportRouteLibrary(result: String) {
+        routeLibraryFeedback = result
         message = result
     }
 
@@ -385,13 +385,13 @@ private fun PikminBeeScreen() {
                     prefs.loadSavedRouteDraftIfCurrent(expectedRevision, route)
             }.getOrDefault(false)
             if (!loaded) {
-                reportGpx("已收藏「" + route.name + "」，目前草稿已保留。可稍後從收藏載入。")
+                reportRouteLibrary("已收藏「" + route.name + "」，目前草稿已保留。可稍後從收藏載入。")
                 return
             }
             tab = ToolTab.ROUTE
-            reportGpx("已匯入並收藏「" + route.name + "」，共 " + route.stops.size + " 個路點")
+            reportRouteLibrary("已匯入並收藏「" + route.name + "」，共 " + route.stops.size + " 個路點")
         }.onFailure {
-            reportGpx("GPX 匯入失敗：" + (it.message ?: "無法儲存收藏"))
+            reportRouteLibrary("GPX 匯入失敗：" + (it.message ?: "無法儲存收藏"))
         }
     }
 
@@ -413,9 +413,9 @@ private fun PikminBeeScreen() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GpxCodec.GpxException) {
-                reportGpx("GPX 匯入失敗：" + e.message)
+                reportRouteLibrary("GPX 匯入失敗：" + e.message)
             } catch (_: Exception) {
-                reportGpx("無法讀取 GPX。請確認檔案可以開啟，再重新選檔。")
+                reportRouteLibrary("無法讀取 GPX。請確認檔案可以開啟，再重新選檔。")
             }
         }
     }
@@ -427,7 +427,7 @@ private fun PikminBeeScreen() {
         exportRouteId = null
         if (uri != null) {
             val route = savedRoutes.firstOrNull { it.id == selectedRouteId }
-            if (route == null) reportGpx("找不到要匯出的收藏路線")
+            if (route == null) reportRouteLibrary("找不到要匯出的收藏路線")
             else work.launch {
                 try {
                     withContext(Dispatchers.IO) {
@@ -435,11 +435,11 @@ private fun PikminBeeScreen() {
                             ?: throw IllegalArgumentException("無法寫入選取的位置")
                         stream.use { it.write(GpxCodec.encode(route)) }
                     }
-                    reportGpx("已匯出「" + route.name + "」為 GPX")
+                    reportRouteLibrary("已匯出「" + route.name + "」為 GPX")
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    reportGpx("GPX 未完成匯出。請確認儲存空間，或改選其他位置再試。")
+                    reportRouteLibrary("GPX 未完成匯出。請確認儲存空間，或改選其他位置再試。")
                 }
             }
         }
@@ -487,23 +487,38 @@ private fun PikminBeeScreen() {
             message = "已修改路線名稱"
         }.onFailure { message = "無法改名：" + (it.message ?: "儲存錯誤") }.isSuccess
 
-    fun loadRoute(route: SavedRoute) {
+    fun loadRoute(routeId: String) {
         val previous = routeDraft
-        if (LocationStatus.phase.value in listOf(WalkPhase.MOVING, WalkPhase.PAUSED) ||
-            !prefs.loadSavedRouteDraftIfCurrent(previous.revision, route)) {
-            message = "路線已變更、規劃或行走中，無法載入收藏"
+        if (LocationStatus.phase.value in listOf(WalkPhase.MOVING, WalkPhase.PAUSED)) {
+            reportRouteLibrary("請先停止目前的路線，再載入收藏。")
+            return
+        }
+        if (RouteDraftState.planning.value) {
+            reportRouteLibrary("請等規劃完成或取消後，再載入收藏。")
+            return
+        }
+        val route = prefs.savedRoutes().firstOrNull { it.id == routeId }
+        if (route == null) {
+            reportRouteLibrary("這筆收藏已不存在，請選另一條路線。")
+            return
+        }
+        val loaded = runCatching { prefs.loadSavedRouteDraftIfCurrent(previous.revision, route) }
+            .getOrElse {
+                reportRouteLibrary("無法儲存路線草稿，請稍後再試。")
+                return
+            }
+        if (!loaded) {
+            reportRouteLibrary("草稿已變更或正在規劃，請再試一次。")
             return
         }
         replacedDraft = previous.takeIf { it.stops.isNotEmpty() &&
             (it.stops != route.stops || it.origin != route.origin || it.loop != route.loop) }
-        if (route.mode == WalkMode.FLOWERS) {
-            // Migrate only the *draft*, never mutate/delete the user's saved legacy route.
-            tab = ToolTab.ROUTE
-            message = "舊尋花收藏已載入一般路線草稿；原收藏保留，請重新預覽道路"
-            return
-        }
+        showFavourites = false
         tab = ToolTab.ROUTE
-        message = "已載入「" + route.name + "」的路點，沒有啟動行走"
+        message = if (route.mode == WalkMode.FLOWERS) {
+            // Migrate only the *draft*, never mutate/delete the user's saved legacy route.
+            "舊尋花收藏已載入一般路線草稿；原收藏保留，請重新預覽道路"
+        } else "已載入「" + route.name + "」的路點，沒有啟動行走"
     }
 
     fun deleteRoute(route: SavedRoute) {
@@ -1121,7 +1136,7 @@ private fun PikminBeeScreen() {
                     goToCurrentMapPosition()
                 },
                 onFavourites = {
-                    gpxFeedback = ""
+                    routeLibraryFeedback = ""
                     if (!savingPlace) placeSaveMessage = ""
                     showFavourites = true
                     coordinateInputDismissToken++
@@ -1589,25 +1604,22 @@ private fun PikminBeeScreen() {
                     },
                     routeContent = { query ->
                         RouteLibraryPanel(
-                            feedback = gpxFeedback, searching = query.isNotBlank(),
+                            feedback = routeLibraryFeedback, searching = query.isNotBlank(),
                             needsWaypoint = roadStops.isEmpty(),
                             routes = savedRoutes.filter {
                                 query.isBlank() || it.name.contains(query, ignoreCase = true)
                             },
                             foreground = foreground, muted = muted,
                             onRename = ::renameRoute,
-                            onLoad = { route ->
-                                loadRoute(route)
-                                showFavourites = false
-                            },
+                            onLoad = { route -> loadRoute(route.id) },
                             onExport = { route ->
-                                gpxFeedback = ""
+                                routeLibraryFeedback = ""
                                 exportRouteId = route.id
                                 exportGpx.launch(route.fileName())
                             },
                             onDelete = ::deleteRoute,
                             onImport = {
-                                gpxFeedback = ""
+                                routeLibraryFeedback = ""
                                 importDraftToken = RouteDraftState.captureImportToken()
                                 importGpx.launch(arrayOf(
                                     "application/gpx+xml", "application/xml", "text/xml", "*/*"))
@@ -1654,7 +1666,7 @@ private fun PikminBeeScreen() {
                 dismissButton = {
                     TextButton(onClick = {
                         pendingSimplifiedGpx = null
-                        reportGpx("已取消匯入，原有收藏與路點不變")
+                        reportRouteLibrary("已取消匯入，原有收藏與路點不變")
                     }) { Text("取消") }
                 },
             )

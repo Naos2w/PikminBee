@@ -14,6 +14,7 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.ConnectException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.net.URL
 import java.util.Locale
 
@@ -230,12 +231,14 @@ object ValhallaPlanner {
             }
         } catch (e: RouteException) {
             throw e
+        } catch (_: UnknownHostException) {
+            throw RouteException("無法連線，請檢查網路後重試。")
         } catch (e: SocketTimeoutException) {
             throw RouteException("道路服務連線或讀取逾時", retryable = true)
         } catch (e: ConnectException) {
             throw RouteException("暫時無法連接道路服務", retryable = true)
-        } catch (e: Exception) {
-            throw RouteException("道路查詢失敗：" + (e.message ?: "網路無法連線"))
+        } catch (_: Exception) {
+            throw RouteException("道路查詢失敗，請稍後重試。")
         } finally {
             conn.disconnect()
         }

@@ -48,6 +48,7 @@ object RouteDraftState {
         if (planningOwner != null || mutableSnapshot.value.revision != revision) return null
         val owner = ++planningSequence
         planningOwner = owner
+        PreparedRouteState.route.value = null
         mutablePlanningNotice.value = RoutePlanningNotice("正在規劃可步行道路…")
         mutablePlanning.value = true
         return owner
