@@ -24,7 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
@@ -53,7 +55,8 @@ fun RouteLibraryPanel(
     var deleteCandidate by remember { mutableStateOf<SavedRoute?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        if (feedback.isNotBlank()) Text(feedback, color = foreground, fontSize = 14.sp)
+        if (feedback.isNotBlank()) Text(feedback, color = foreground, fontSize = 14.sp,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         run {
             if (routes.isEmpty()) {
                 Text(if (searching) "沒有符合搜尋條件的路線" else if (needsWaypoint) "先在地圖加入路點，再按 ＋ 收藏" else "尚未收藏任何路線。", color = muted, fontSize = 12.sp)

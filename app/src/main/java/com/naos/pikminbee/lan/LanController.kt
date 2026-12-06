@@ -651,7 +651,7 @@ class LanController(private val context: Context) {
                 }.getOrElse { return error(409, it.message ?: "路點無效") }
                 val owner = RouteDraftState.beginPlanning(draft.revision)
                     ?: return error(409, "路點已變更或仍在規劃，請重新確認")
-                invalidate(walkMode)
+                previews.remove(walkMode)
                 LanStatus.display.value = LanStatus.display.value.copy(
                     note = "正在規劃步行道路；不會移動模擬 GPS")
                 scope.launch {
@@ -694,7 +694,7 @@ class LanController(private val context: Context) {
                 val loop = json.optBoolean("loop", false)
                 val available = previews[walkMode]?.takeIf {
                     it.draftRevision == RouteDraftState.snapshot().revision &&
-                        PreparedRouteState.get(walkMode) == it.route
+                        PreparedRouteState.get(walkMode) === it.route
                 }
                 val check = LanWebPreviewPolicy.canStart(
                     available?.route, available?.id, json.optString("previewId"),
@@ -914,7 +914,7 @@ class LanController(private val context: Context) {
             val prepared = candidate?.route
             if (candidate != null && prepared != null && candidate.id != usedPreviewId &&
                 candidate.draftRevision == draft.revision && !RouteDraftState.planning.value &&
-                PreparedRouteState.get(mode) == prepared && prepared.matchesDraft(draft.stops, draft.loop)) {
+                PreparedRouteState.get(mode) === prepared && prepared.matchesDraft(draft.stops, draft.loop)) {
                 val sampled = prepared.geometry
                 val shown = if (sampled.size > 350)
                     sampled.filterIndexed { index, _ -> index % (sampled.size / 350 + 1) == 0 } +
