@@ -152,6 +152,7 @@ class LanController(private val context: Context) {
                 connection = connection,
                 pendingDevice = connection.pendingDevice,
                 pairingPin = if (connection.showPin) pairing.currentPin() else "",
+                note = if (connection.phase == LanConnectionPhase.EXPIRED) "" else current.note,
             )
         }
     }
@@ -964,9 +965,11 @@ class LanController(private val context: Context) {
             realGpsState == "idle" -> "idle"
             else -> "unavailable"
         }
+        val connection = pairing.connection()
         return JSONObject()
             .put("sessionExpiresInSeconds", pairing.secondsRemaining(requesterToken, requesterPeer))
-            .put("connectionPhase", pairing.connection().phase.name)
+            .put("connectionPhase", connection.phase.name)
+            .put("connectionLabel", connection.label)
             .put("appVersionName", installedVersion.name ?: JSONObject.NULL)
             .put("appVersionCode", installedVersion.code ?: JSONObject.NULL)
             .put("appEnvironment", installedVersion.environment)

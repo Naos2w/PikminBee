@@ -232,10 +232,12 @@ internal class FloatingWifiPanel(
     onDisconnect: () -> Unit,
     onHelp: () -> Unit,
     onSettings: () -> Unit,
+    resize: () -> Unit,
 ) {
     private val widgets = OverlayDetailWidgets(context, palette)
     val root = widgets.column().apply { setPadding(widgets.dp(2), widgets.dp(2), widgets.dp(2), widgets.dp(4)) }
     private val summary = widgets.label(14f).apply { setTypeface(typeface, Typeface.BOLD) }
+    private val countdown = widgets.label(12f, 1).apply { typeface = Typeface.MONOSPACE }
     private val power = widgets.icon(OverlayGlyph.POWER, "開啟或關閉 Wi-Fi") {
         if (active) onDisable() else onEnable()
     }
@@ -248,12 +250,18 @@ internal class FloatingWifiPanel(
     }
     private val browser = widgets.button("開啟瀏覽器") { onBrowser() }
     private val device = widgets.label(12f)
+    private val browserHint = widgets.label(12f, 3)
     private var approvalId = ""
     private var renewal = false
-    private val sharingNotice = widgets.label(11f, 3).apply {
-        text = "選擇本次核准範圍；最近真實位置快照最多 30 分鐘，HTTP 未加密。"
+    private val sharingNotice = widgets.label(12f, 5).apply {
+        text = "僅供此瀏覽器查看定位後 30 分鐘內的真實位置快照。私人 Wi-Fi 的 HTTP 未加密。"
     }
-    private val approvalRow = widgets.column()
+    private val approval = widgets.column()
+    private val advancedApproval = widgets.column()
+    private val advancedToggle = widgets.button("其他核准方式") {
+        setAdvancedApproval(advancedApproval.visibility != View.VISIBLE)
+        resize()
+    }
     private val reject = widgets.button("拒絕", click = onDeny)
     private val approve = widgets.button("核准 · 僅控制") {
         if (approvalId.isNotBlank()) onApprove(approvalId, false)
@@ -276,6 +284,7 @@ internal class FloatingWifiPanel(
     init {
         val header = widgets.row()
         widgets.addWeighted(header, summary)
+        header.addView(countdown, LinearLayout.LayoutParams(WRAP, WRAP))
         widgets.addIcon(header, widgets.icon(OverlayGlyph.HELP, "配對說明", onHelp))
         widgets.addIcon(header, power)
         root.addView(header)
@@ -284,18 +293,36 @@ internal class FloatingWifiPanel(
         root.addView(addressRow)
         root.addView(pin)
         root.addView(browser)
+        root.addView(browserHint)
         root.addView(device)
-        root.addView(sharingNotice)
-        listOf(approve, approveWithLocation, reject).forEach { button ->
-            approvalRow.addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply {
-                bottomMargin = widgets.dp(3)
-            })
-        }
-        root.addView(approvalRow)
+        val approvalRow = widgets.row()
+        widgets.addWeighted(approvalRow, approve)
+        widgets.addWeighted(approvalRow, reject)
+        widgets.select(approve, true)
+        approval.addView(approvalRow)
+        approval.addView(advancedToggle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WRAP).apply {
+            topMargin = widgets.dp(4)
+        })
+        advancedApproval.addView(sharingNotice)
+        advancedApproval.addView(approveWithLocation)
+        approval.addView(advancedApproval)
+        root.addView(approval)
+        closeApprovalOptions()
         root.addView(disconnect)
         root.addView(details)
         root.visible(false)
     }
+
+    private fun setAdvancedApproval(expanded: Boolean) {
+        advancedApproval.visible(expanded)
+        val label = if (expanded) "收合其他核准方式" else "其他核准方式"
+        advancedToggle.updateText(label)
+        if (advancedToggle.contentDescription != label) {
+            advancedToggle.contentDescription = label
+        }
+    }
+
+    fun closeApprovalOptions() = setAdvancedApproval(false)
 
     /** Return true only when the panel may need a new layout, not every countdown tick. */
     fun render(lan: LanDisplay): Boolean {
@@ -304,20 +331,21 @@ internal class FloatingWifiPanel(
         val view = OverlayPanelPolicy.wifiView(active, state)
         val validAddress = OverlayPanelPolicy.browserPage(active, lan.address) != null
         val pairing = view == OverlayWifiView.PAIRING
-        val approval = view == OverlayWifiView.APPROVAL
+        val approvalPending = view == OverlayWifiView.APPROVAL
+        val canApprove = approvalPending && state.approvalId.isNotBlank()
         val session = view == OverlayWifiView.SESSION
-        val awaiting = view == OverlayWifiView.AWAITING_BROWSER
         val error = view == OverlayWifiView.ERROR
         val deviceText = when {
-            approval -> state.pendingDevice
+            approvalPending -> state.pendingDevice
             session -> listOf(state.device, if (lan.physicalSharingAllowed) "位置分享已開啟" else "位置未分享")
                 .filter { it.isNotBlank() }.joinToString(" · ")
-            awaiting -> "請回原瀏覽器完成連線"
             error -> lan.note
             view == OverlayWifiView.OFF -> "點電源開啟控制"
             else -> ""
         }
-        summary.updateText(state.label + if (state.hasSession) " · " + state.countdown else "")
+        summary.updateText(state.label)
+        countdown.visible(state.hasSession)
+        if (state.hasSession) countdown.updateText(state.countdown)
         power.contentDescription = if (active) "關閉 Wi-Fi 並撤銷配對" else "開啟 Wi-Fi"
         power.isEnabled = view != OverlayWifiView.STARTING
         power.alpha = if (power.isEnabled) 1f else .42f
@@ -329,15 +357,18 @@ internal class FloatingWifiPanel(
         browser.visible(pairing && validAddress)
         device.updateText(deviceText)
         device.visible(deviceText.isNotBlank())
+        browserHint.updateText(state.browserHint)
+        browserHint.visible(state.browserHint.isNotBlank())
+        if (!canApprove || approvalId != state.approvalId) closeApprovalOptions()
         renewal = state.renewal
         approvalId = state.approvalId
         updateApprovalButton()
-        sharingNotice.visible(approval && approvalId.isNotBlank())
-        approvalRow.visible(approval && approvalId.isNotBlank())
+        approval.visible(canApprove)
         disconnect.visible(session)
         details.visible(error || (pairing && !validAddress))
         val next = listOf(view, active, validAddress, pairing && lan.pairingPin.isNotBlank(),
-            if (pairing) lan.address else "", deviceText, state.hasSession, state.label)
+            if (pairing) lan.address else "", deviceText, state.browserHint, state.hasSession, state.label,
+            approvalId, renewal)
         val changed = structure != next
         structure = next
         return changed

@@ -31,6 +31,8 @@ let state = {
   origin: {lat:25.040815,lon:121.463424},
   mockActive: true,
   sessionExpiresInSeconds:7200,
+  connectionPhase:"CONNECTED",
+  connectionLabel:"已連線",
   appVersionDisplay:'本機預覽',
   realGpsState:'locked',
   realLocationSharingApproved:false,
@@ -50,6 +52,7 @@ let state = {
   speedPreset:'WALK',defaultSpeedPreset:'WALK'
 };
 let syntheticOffline=false, syntheticRenewRequested=false, syntheticRenewApproved=false;
+let syntheticPairApproved=true, syntheticStateDelayMs=0;
 let previewRoutes=[];
 let previewPlaces=[{
   id:1,name:"東京車站（合成資料）",position:{lat:35.681236,lon:139.767125},
@@ -86,9 +89,11 @@ createServer(async (req,res)=>{
     send(res,{pendingId:'preview-only-pair'},202);return;
   }
   if(req.method==='GET'&&url==='/api/pair/status'){
+    if(!syntheticPairApproved){send(res,{status:'pending'},202);return;}
     send(res,{token:'preview-only-token',expiresInSeconds:7200},200);return;
   }
   if(req.method==='GET'&&url==='/api/state'){
+    if(syntheticStateDelayMs) await new Promise(resolve=>setTimeout(resolve,syntheticStateDelayMs));
     if(syntheticOffline){send(res,{error:'合成網路中斷'},503);return;}
     if(state.sessionExpiresInSeconds<=0){send(res,{error:'合成授權到期'},401);return;}
     if(state.realPosition?.expiresAtMillis < Date.now()){
@@ -102,6 +107,8 @@ createServer(async (req,res)=>{
     const data=await readBody(req);
     if(typeof data.seconds==='number')state.sessionExpiresInSeconds=data.seconds;
     if(typeof data.offline==='boolean')syntheticOffline=data.offline;
+    if(typeof data.pairApproved==='boolean')syntheticPairApproved=data.pairApproved;
+    if(Number.isInteger(data.stateDelayMs))syntheticStateDelayMs=Math.max(0,Math.min(2000,data.stateDelayMs));
     if(data.approve===true)syntheticRenewApproved=true;
     send(res,{renewRequested:syntheticRenewRequested,renewApproved:syntheticRenewApproved},200);return;
   }

@@ -8,6 +8,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import android.transition.Fade
+import android.transition.TransitionManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import com.naos.pikminbee.MainActivity
@@ -169,6 +171,7 @@ class FloatingControls(
     private var panel: LinearLayout? = null
     private var params: WindowManager.LayoutParams? = null
     private var expanded = false
+    private var preferredPlacement: OverlayPlacement? = null
     private val placementPrefs = context.getSharedPreferences(
         "pikminbee_floating_placement", Context.MODE_PRIVATE
     )
@@ -205,12 +208,11 @@ class FloatingControls(
     private fun keepVisible(view: View, layout: WindowManager.LayoutParams) {
         if (view.width <= 0 || view.height <= 0) return
         val now = OverlayPlacement(layout.x, layout.y)
-        val adjusted = bounded(view.width, view.height, now)
+        val adjusted = bounded(view.width, view.height, preferredPlacement ?: now)
         if (adjusted != now) {
             layout.x = adjusted.x
             layout.y = adjusted.y
             runCatching { windows.updateViewLayout(view, layout) }
-            savePlacement(layout)
         }
     }
 
@@ -247,7 +249,7 @@ class FloatingControls(
         headerTitle?.text = when (detail) {
             OverlayDetail.NONE -> "PikminBee · 快捷控制"
             OverlayDetail.SPEED -> "速度設定"
-            OverlayDetail.WIFI -> "Wi-Fi 控制"
+            OverlayDetail.WIFI -> "電腦遙控"
         }
         visible(headerBack, detail != OverlayDetail.NONE)
         val headerHeight = measure(top)
@@ -280,16 +282,29 @@ class FloatingControls(
             if (layout == OverlayDetailLayout.OPEN_APP) {
                 visible(selected, false)
                 visible(fallback, true)
-                fallback.text = if (detail == OverlayDetail.WIFI) "在 App 開啟 Wi-Fi 控制"
+                fallback.text = if (detail == OverlayDetail.WIFI) "在 App 查看電腦遙控"
                     else "在 App 調整速度"
             }
         }
         holder.requestLayout()
     }
 
-    private fun changeDetail(next: OverlayDetail) {
+    private fun changeDetail(next: OverlayDetail, animate: Boolean = true) {
         val previous = detail
+        if (next == previous) return
+        val content = panel
+        val wifi = wifiPanel?.root
+        if (content != null && wifi != null && (previous == OverlayDetail.WIFI || next == OverlayDetail.WIFI)) {
+            TransitionManager.endTransitions(content)
+            if (animate && expanded && content.isLaidOut && ValueAnimator.areAnimatorsEnabled()) {
+                TransitionManager.beginDelayedTransition(content, Fade().apply {
+                    addTarget(wifi)
+                    duration = NaosDesignSystem.FAST_MS.toLong()
+                })
+            }
+        }
         detail = next
+        if (previous == OverlayDetail.WIFI) wifiPanel?.closeApprovalOptions()
         if (previous == OverlayDetail.SPEED && next != previous) speedPanel?.closeEditor()
         if (next == OverlayDetail.WIFI) refreshWifiPanel()
         if (next == OverlayDetail.SPEED) refreshSpeedPanel()
@@ -547,7 +562,6 @@ class FloatingControls(
             contentDescription = when (which) {
                 OverlayQuickAction.REAL_GPS, OverlayQuickAction.VIRTUAL_GPS ->
                     label + if (activeGps) " · 目前使用此 GPS 模式" else " · 未啟用"
-                OverlayQuickAction.WIFI -> label + if (activeGps) " · 已開啟" else " · 未開啟"
                 else -> label
             }
             isEnabled = enabled
@@ -613,7 +627,7 @@ class FloatingControls(
         iconUpdate(OverlayQuickAction.SPEED, OverlayGlyph.SPEED,
             "展開速度設定，目前 $speedLabel")
         iconUpdate(OverlayQuickAction.MAP, OverlayGlyph.MAP, "開啟 PikminBee 地圖")
-        iconUpdate(OverlayQuickAction.WIFI, OverlayGlyph.WIFI, "Wi-Fi 控制 · " + LanStatus.display.value.connection.label)
+        iconUpdate(OverlayQuickAction.WIFI, OverlayGlyph.WIFI, "電腦遙控 · " + LanStatus.display.value.connection.label)
         iconUpdate(OverlayQuickAction.CLOSE, OverlayGlyph.CLOSE, "關閉懸浮視窗，不停止行走")
         if (detail == OverlayDetail.SPEED) refreshSpeedPanel()
         refreshBeeLogo()
@@ -767,7 +781,7 @@ class FloatingControls(
                 OverlayQuickAction.MAP ->
                     Triple(which, OverlayGlyph.MAP, "打開地圖")
                 OverlayQuickAction.WIFI ->
-                    Triple(which, OverlayGlyph.WIFI, "Wi-Fi 控制")
+                    Triple(which, OverlayGlyph.WIFI, "電腦遙控")
                 OverlayQuickAction.CLOSE ->
                     Triple(which, OverlayGlyph.CLOSE, "關閉懸浮")
             }
@@ -825,7 +839,7 @@ class FloatingControls(
             onDisconnect = { wifiCommand(LanControlService.DISCONNECT) },
             onHelp = {
                 Toast.makeText(context, "同一可信私人 Wi-Fi：開啟網址、輸入六位碼、手機核准。HTTP 未加密；請勿公開連接埠。", Toast.LENGTH_LONG).show()
-            }, onSettings = ::openWifiSettings)
+            }, onSettings = ::openWifiSettings, resize = ::fitExpandedPanelToScreen)
         actions.addView(requireNotNull(wifiPanel).root)
         overflowAction = TextView(context).apply {
             textSize = 12f
@@ -861,6 +875,7 @@ class FloatingControls(
             x = dp(stored.x)
             y = dp(stored.y)
         }
+        preferredPlacement = OverlayPlacement(layout.x, layout.y)
         container.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
             keepVisible(view, layout)
         }
@@ -891,6 +906,7 @@ class FloatingControls(
                             container.width, container.height,
                             OverlayPlacement((startX - dx).toInt(), (startY + dy).toInt()),
                         )
+                        preferredPlacement = next
                         layout.x = next.x
                         layout.y = next.y
                         runCatching { windows.updateViewLayout(container, layout) }
@@ -925,7 +941,7 @@ class FloatingControls(
                 val iconKey = "${lan.active}:$label"
                 if (lastWifiIconLabel != iconKey) {
                     lastWifiIconLabel = iconKey
-                    iconUpdate(OverlayQuickAction.WIFI, OverlayGlyph.WIFI, "Wi-Fi 控制 · $label")
+                    iconUpdate(OverlayQuickAction.WIFI, OverlayGlyph.WIFI, "電腦遙控 · $label")
                 }
             }
         }
@@ -1004,7 +1020,7 @@ class FloatingControls(
 
     private fun toggleExpanded() {
         expanded = !expanded
-        if (!expanded) changeDetail(OverlayDetail.NONE)
+        if (!expanded) changeDetail(OverlayDetail.NONE, animate = false)
         root?.apply {
             background = if (expanded) glass() else null
             elevation = if (expanded) dp(6).toFloat() else 0f
