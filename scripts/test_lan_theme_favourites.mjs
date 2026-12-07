@@ -60,11 +60,14 @@ try{
   const session=async data=>{const r=await fetch(url+'/api/preview/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});assert.ok(r.ok);return r.json()};
   const connectionText=()=>evaluate("document.querySelector('#connection').textContent");
   const hasOnlineIndicator=()=>evaluate("document.querySelector('#connection').parentElement.classList.contains('is-online')");
+  const indicatorColor=()=>evaluate("getComputedStyle(document.querySelector('.head .stamp .dot')).backgroundColor");
   await call("Page.enable");
   await call("Runtime.enable");
   await call("Fetch.enable",{patterns:[{urlPattern:"https://tiles.openfreemap.org/styles/bright*"}]});
   await call("Page.navigate",{url});
   await until(()=>evaluate("document.readyState==='complete' && !!document.querySelector('#connect')"),"pair UI");
+  const waitingIndicator=await indicatorColor();
+  assert.notEqual(waitingIndicator,"rgba(0, 0, 0, 0)","waiting indicator is visible");
   // Capture the real map instance through the test browser only; no production hook.
   await evaluate("import('/vendor/maplibre-gl.mjs').then(m=>{const add=m.Map.prototype.addSource;m.Map.prototype.addSource=function(id,source){if(id==='bee-walk'||id==='bee-draft')window.__qaRouteMap=this;return add.call(this,id,source)};return true})");
   const pair=()=>evaluate("document.querySelector('#pin').value='123456';document.querySelector('#connect').click();true");
@@ -78,6 +81,7 @@ try{
     assert.equal(await hasOnlineIndicator(),false);
     await until(async()=>await connectionText()==="已連線","confirmed browser state");
     assert.equal(await hasOnlineIndicator(),true);
+    assert.notEqual(await indicatorColor(),waitingIndicator,"connected indicator is distinct");
     await session({stateDelayMs:0});
   } catch (error) {
     console.error("Pair UI:",await evaluate("({ready:document.readyState,message:document.querySelector('#pairmessage')?.textContent,buttonDisabled:document.querySelector('#connect')?.disabled})"));
