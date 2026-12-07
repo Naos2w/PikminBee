@@ -207,7 +207,8 @@ class LanPairing(
             pendingDevice = request?.takeUnless { it.approved }?.let {
                 (if (it.renewFromToken != null) "續期目前裝置" else it.name) + " · " + it.peer
             }.orEmpty(),
-            awaitingBrowser = request?.approved == true,
+            awaitingBrowser = request?.approved == true ||
+                (request == null && session != null && session.lastActivityAt == null),
             approvalId = request?.takeUnless { it.approved }?.approvalId.orEmpty(),
             renewal = request?.renewFromToken != null,
         )
@@ -228,7 +229,11 @@ class LanPairing(
     }
 
     private fun clearExpiredPending() {
-        if (pending?.let { clockMillis() - it.createdAt > pendingLifetimeMillis } == true) {
+        val request = pending ?: return
+        val now = clockMillis()
+        val previousToken = request.renewFromToken
+        if (now - request.createdAt > pendingLifetimeMillis ||
+            (previousToken != null && now >= (tokens[previousToken]?.expiresAt ?: 0L))) {
             pending = null
         }
     }

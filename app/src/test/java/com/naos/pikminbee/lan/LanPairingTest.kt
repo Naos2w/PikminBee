@@ -75,16 +75,21 @@ class LanPairingTest {
         assertEquals(LanConnectionPhase.WAITING_PAIR, pairing.connection().phase)
         val ticket = pairing.pair(peer, pairing.currentPin(), "PC").pendingId
         assertEquals(LanConnectionPhase.PENDING_APPROVAL, pairing.connection().phase)
+        assertFalse(pairing.connection().showPin)
         assertTrue(pairing.approve())
         assertTrue(pairing.connection().awaitingBrowser)
         val token = pairing.poll(peer, ticket).token
         assertEquals(LanConnectionPhase.OFFLINE, pairing.connection().phase)
+        assertTrue(pairing.connection().awaitingBrowser)
+        assertEquals("已核准 · 等待瀏覽器", pairing.connection().label)
         assertFalse(pairing.markStatePoll(token, "192.168.50.16"))
         assertTrue(pairing.markStatePoll(token, peer))
         assertEquals(LanConnectionPhase.CONNECTED, pairing.connection().phase)
+        assertFalse(pairing.connection().awaitingBrowser)
         assertEquals(7200, pairing.connection().remainingSeconds)
         time.addAndGet(LAN_ONLINE_WINDOW_MILLIS + 1)
         assertEquals(LanConnectionPhase.OFFLINE, pairing.connection().phase)
+        assertFalse(pairing.connection().awaitingBrowser)
         assertTrue(pairing.markStatePoll(token, peer))
         assertEquals(LanConnectionPhase.CONNECTED, pairing.connection().phase)
         assertTrue(pairing.connection().remainingSeconds < 7200)
@@ -99,6 +104,21 @@ class LanPairingTest {
         time.addAndGet(7_200_000L)
         assertEquals(LanConnectionPhase.EXPIRED, pairing.connection().phase)
         assertFalse(pairing.markStatePoll(newToken, peer))
+    }
+
+    @Test fun expiredAuthorizationClearsItsPendingRenewal() {
+        val pairing = pairer()
+        val peer = "192.168.50.15"
+        val ticket = pairing.pair(peer, pairing.currentPin(), "PC").pendingId
+        assertTrue(pairing.approve())
+        val token = pairing.poll(peer, ticket).token
+        time.addAndGet(7_190_000L)
+        assertNotNull(pairing.requestRenewal(token, peer).pendingId)
+        assertTrue(pairing.approve())
+        time.addAndGet(10_000L)
+        assertEquals(LanConnectionPhase.EXPIRED, pairing.connection().phase)
+        assertFalse(pairing.connection().awaitingBrowser)
+        assertTrue(pairing.connection().showPin)
     }
 
     @Test fun wrongPinLocksOutAfterFiveTries() {
@@ -222,7 +242,7 @@ class LanPairingTest {
         time.addAndGet(2L * 60L * 60_000L - 91_000L - 30_000L)
         val expired = pair.requestRenewal(token, ip).pendingId!!
         time.addAndGet(31_000L) // request is fresh but the old session has expired
-        assertTrue(pair.approve())
+        assertFalse(pair.approve())
         assertEquals("invalid", pair.pollRenewal(ip, expired, token).state)
         assertNull(pair.activeSessionToken())
         val rePair = pair.pair(ip, pair.currentPin(), "MSI").pendingId!!

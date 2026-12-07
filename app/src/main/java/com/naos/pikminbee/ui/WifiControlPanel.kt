@@ -54,6 +54,8 @@ fun WifiControlPanel(
         Text(lan.connection.label + if (lan.connection.hasSession)
             " · 剩餘 " + lan.connection.countdown else "",
             color = foreground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        if (lan.connection.browserHint.isNotBlank())
+            Text(lan.connection.browserHint, color = muted, fontSize = 12.sp)
         if (lan.connection.device.isNotBlank()) Text(lan.connection.device, color = muted, fontSize = 12.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!lan.active) Button(
@@ -154,9 +156,13 @@ fun WifiControlPanel(
             }
         }
         if (lan.note.isNotBlank()) Text(lan.note, color = muted, fontSize = 12.sp)
-        Text(if (lan.active) "在電腦輸入上方網址和配對碼，再回手機核准。請使用私人 Wi-Fi，勿公開 8765 連接埠。"
-            else "請在可信任的私人 Wi-Fi 使用。HTTP 連線未加密。",
-            color = muted, fontSize = 11.sp)
+        when {
+            lan.active && lan.connection.showPin -> Text(
+                "在電腦輸入上方網址和配對碼，再回手機核准。請使用私人 Wi-Fi，勿公開 8765 連接埠。",
+                color = muted, fontSize = 11.sp)
+            !lan.active -> Text("請在可信任的私人 Wi-Fi 使用。HTTP 連線未加密。",
+                color = muted, fontSize = 11.sp)
+        }
     }
     if (confirmRealShare) {
         AlertDialog(

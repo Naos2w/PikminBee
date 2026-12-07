@@ -87,7 +87,37 @@ let brightDarkPalette = null, originalBrightPaint = new Map();
 const loops = {ROUTE: false};
 const setMessage = value => { $("message").textContent = value; };
 const setPairMessage = value => { $("pairmessage").textContent = value; };
+const offlineNotice = "連線恢復後可在原分頁繼續。關閉或重整分頁時，請重新配對。";
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+function showConnection(label, online = false) {
+  const status = $("connection");
+  if (status.textContent !== label) status.textContent = label;
+  status.parentElement.classList.toggle("is-online", online);
+}
+
+function endBrowserSession(label, message) {
+  token = null; connected = false; remoteLinkHealthy = false;
+  setRouteCameraFollow(false);
+  updateRouteCameraControl();
+  resetRouteArrivalNotice();
+  closeMapContextMenu();
+  sessionDeadlineMs = 0;
+  renewalPromptDismissed = false;
+  latest = null; // Clear in-memory physical location when authorization ends.
+  current = null;
+  cameraFocus.clear();
+  pendingTeleportConfirmation = null;
+  focusRealWhenReady = false;
+  $("app-version").textContent = "版本待確認";
+  updateSessionExpiry();
+  updateCompactWalkControls();
+  document.body.classList.remove("remote-active");
+  $("controls").classList.remove("is-visible");
+  $("pairbox").style.display = "block";
+  showConnection(label);
+  setPairMessage(message);
+  renderMap();
+}
 
 function updateSessionExpiry() {
   const visible = !!token;
@@ -97,6 +127,10 @@ function updateSessionExpiry() {
     return;
   }
   const remaining = Math.max(0, Math.ceil((sessionDeadlineMs - Date.now()) / 1000));
+  if (sessionDeadlineMs > 0 && remaining === 0) {
+    endBrowserSession("已到期 · 重新配對", "控制授權時間已到，請從手機取得配對碼。");
+    return;
+  }
   const hours = String(Math.floor(remaining / 3600)).padStart(2, "0");
   const minutes = String(Math.floor(remaining % 3600 / 60)).padStart(2, "0");
   const seconds = String(remaining % 60).padStart(2, "0");
@@ -145,28 +179,7 @@ async function call(path, method = "GET", body = null, useToken = true) {
     // Never tear down the newer session because an older token was rejected.
     if (requestToken !== token || (renewingSession && path === "/api/state"))
       throw Error("等待續期完成，忽略舊狀態");
-    token = null; connected = false;
-    setRouteCameraFollow(false);
-    updateRouteCameraControl();
-    resetRouteArrivalNotice();
-    closeMapContextMenu();
-    sessionDeadlineMs = 0;
-    renewalPromptDismissed = false;
-    remoteLinkHealthy = false;
-    latest = null; // clear any in-memory sensitive physical snapshot on revocation
-    current = null;
-    cameraFocus.clear();
-    pendingTeleportConfirmation = null;
-    focusRealWhenReady = false;
-    $("app-version").textContent = "版本待確認";
-    updateSessionExpiry();
-    updateCompactWalkControls();
-    document.body.classList.remove("remote-active");
-    $("controls").classList.remove("is-visible");
-    $("pairbox").style.display = "block";
-    $("connection").textContent = "配對已失效";
-    setPairMessage("授權已到期或由手機撤銷。若要繼續連線，請重新從手機取得配對碼。");
-    renderMap();
+    endBrowserSession("請重新配對", "目前配對已失效，請從手機重新取得配對碼。");
     throw Error("配對已失效");
   }
   if (!response.ok) throw Error(data.error || "手機拒絕這項操作");
@@ -183,6 +196,7 @@ $("connect").addEventListener("click", async () => {
       pin, deviceName: platform.slice(0, 32)
     }, false);
     if (!paired.pendingId) throw Error("無法建立手機配對要求");
+    showConnection("待核准");
     setPairMessage("手機已收到要求，請在 PikminBee 點選「核准」…");
     let approved;
     for (let i = 0; i < 42; i++) {
@@ -199,7 +213,7 @@ $("connect").addEventListener("click", async () => {
       if (answer.token) { approved = answer; break; }
     }
     if (!approved?.token) throw Error("等待手機核准逾時");
-    token = approved.token; connected = true; remoteLinkHealthy = true;
+    token = approved.token; connected = true; remoteLinkHealthy = false;
     setRouteCameraFollow(false);
     resetRouteArrivalNotice();
     renewalPromptDismissed = false;
@@ -210,10 +224,12 @@ $("connect").addEventListener("click", async () => {
     $("pin").value = "";
     $("pairbox").style.display = "none";
     $("controls").classList.add("is-visible");
-    $("connection").textContent = "已連結手機";
+    showConnection("已核准 · 等待瀏覽器");
+    updateStatus();
     await refresh();
     await initialiseMap();
   } catch (error) {
+    if (!token && $("connection").textContent === "待核准") showConnection("等待配對");
     setPairMessage(error.message || "無法建立連線");
   } finally { $("connect").disabled = false; }
 });
@@ -235,6 +251,7 @@ $("session-renew").addEventListener("click", async () => {
       if (token !== requestedToken) throw Error("工作階段已更換，請重新確認");
       const result = await call("/api/session/renew/status", "POST",
         {pendingId:pending.pendingId});
+      if (token !== requestedToken) return;
       if (!result.token) continue;
       token = result.token;
       setRouteCameraFollow(false);
@@ -249,12 +266,13 @@ $("session-renew").addEventListener("click", async () => {
       pendingTeleportConfirmation = null;
       focusRealWhenReady = false;
       connected = true;
-      remoteLinkHealthy = true;
+      remoteLinkHealthy = false;
       updateCompactWalkControls();
       document.body.classList.add("remote-active");
       $("pairbox").style.display = "none";
       $("controls").classList.add("is-visible");
-      $("connection").textContent = "已連結手機";
+      showConnection("已核准 · 等待瀏覽器");
+      updateStatus();
       renderMap();
       updateSessionExpiry();
       await refresh();
@@ -1627,12 +1645,14 @@ async function refresh() {
       $("loop").value = String(loops.ROUTE);
     }
     remoteLinkHealthy = true;
+    if ($("message").textContent === offlineNotice) setMessage("");
     renderRouteArrivalNotice(latest);
     sessionDeadlineMs = Date.now() +
       Math.max(0, Number(latest.sessionExpiresInSeconds) || 0) * 1000;
     updateSessionExpiry();
-    const connectionLabels={CONNECTED:"已連線",OFFLINE:"暫時離線",PENDING_APPROVAL:"待核准",WAITING_PAIR:"等待配對",EXPIRED:"已到期",REVOKED:"已撤銷",ERROR:"Wi-Fi 錯誤"};
-    $("connection").textContent=connectionLabels[latest.connectionPhase]||"已連線";
+    if (!token) return;
+    showConnection(latest.connectionLabel || "確認連線中",
+      latest.connectionPhase === "CONNECTED" && !!latest.connectionLabel);
     $("settings-app-version").textContent=latest.appVersionDisplay||"版本待確認";
     current = latest.mockActive ? latest.position : null;
     $("app-version").textContent = typeof latest.appVersionDisplay === "string" ?
@@ -1680,9 +1700,10 @@ async function refresh() {
       if (!$("route-arrival-notice").classList.contains("hidden"))
         $("route-arrival-detail").textContent = "最後已確認抵達終點 · 網頁暫時離線";
       updateSessionExpiry();
+      if (!token) return;
       cameraFocus.clear();
       focusRealWhenReady = false;
-      $("connection").textContent = "暫時離線";
+      showConnection("暫時離線");
       // Never continue to show previously received precise physical coordinates
       // after the authorised session or network connection is lost.
       if (latest) {
@@ -1692,7 +1713,7 @@ async function refresh() {
       }
       updateStatus();
       renderMap();
-      setMessage(error.message || "無法更新手機狀態");
+      setMessage(offlineNotice);
     }
   } finally {
     refreshing = false;

@@ -27,10 +27,15 @@ data class LanConnection(
 ) {
     val hasSession: Boolean get() = remainingSeconds > 0
     val showPin: Boolean get() = !hasSession && !awaitingBrowser && phase in listOf(
-        LanConnectionPhase.WAITING_PAIR, LanConnectionPhase.PENDING_APPROVAL,
+        LanConnectionPhase.WAITING_PAIR,
         LanConnectionPhase.EXPIRED, LanConnectionPhase.REVOKED)
     val countdown: String get() = String.format(java.util.Locale.US, "%02d:%02d:%02d",
         remainingSeconds / 3600, remainingSeconds % 3600 / 60, remainingSeconds % 60)
     val label: String get() = if (awaitingBrowser) "已核准 · 等待瀏覽器"
         else phase.label
+    val browserHint: String get() = when {
+        awaitingBrowser -> "請回原瀏覽器完成連線。"
+        phase == LanConnectionPhase.OFFLINE -> "網路恢復後請回原分頁。分頁若已關閉或重整，請重新配對。"
+        else -> ""
+    }
 }
