@@ -57,6 +57,9 @@ try{
     if(r.exceptionDetails)throw Error(r.exceptionDetails.text);
     return r.result.value;
   }
+  const session=async data=>{const r=await fetch(url+'/api/preview/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});assert.ok(r.ok);return r.json()};
+  const connectionText=()=>evaluate("document.querySelector('#connection').textContent");
+  const hasOnlineIndicator=()=>evaluate("document.querySelector('#connection').parentElement.classList.contains('is-online')");
   await call("Page.enable");
   await call("Runtime.enable");
   await call("Fetch.enable",{patterns:[{urlPattern:"https://tiles.openfreemap.org/styles/bright*"}]});
@@ -64,9 +67,18 @@ try{
   await until(()=>evaluate("document.readyState==='complete' && !!document.querySelector('#connect')"),"pair UI");
   // Capture the real map instance through the test browser only; no production hook.
   await evaluate("import('/vendor/maplibre-gl.mjs').then(m=>{const add=m.Map.prototype.addSource;m.Map.prototype.addSource=function(id,source){if(id==='bee-walk'||id==='bee-draft')window.__qaRouteMap=this;return add.call(this,id,source)};return true})");
-  await evaluate("document.querySelector('#pin').value='123456';document.querySelector('#connect').click();true");
+  const pair=()=>evaluate("document.querySelector('#pin').value='123456';document.querySelector('#connect').click();true");
+  await session({pairApproved:false,stateDelayMs:1400});
+  await pair();
+  await until(async()=>await connectionText()==="待核准","pending phone approval is visible");
+  assert.equal(await hasOnlineIndicator(),false);
+  await session({pairApproved:true});
   try {
-    await until(()=>evaluate("document.body.classList.contains('remote-active')"),"mock pairing");
+    await until(async()=>await connectionText()==="已核准 · 等待瀏覽器","approved without confirmed browser state");
+    assert.equal(await hasOnlineIndicator(),false);
+    await until(async()=>await connectionText()==="已連線","confirmed browser state");
+    assert.equal(await hasOnlineIndicator(),true);
+    await session({stateDelayMs:0});
   } catch (error) {
     console.error("Pair UI:",await evaluate("({ready:document.readyState,message:document.querySelector('#pairmessage')?.textContent,buttonDisabled:document.querySelector('#connect')?.disabled})"));
     throw error;
@@ -557,11 +569,15 @@ try{
   await until(()=>evaluate("document.querySelector('#add').disabled"),"new active route");
   await scenario("arrived");
   await until(arrivalVisible,"second distinct natural arrival");
-  const session=async data=>{const r=await fetch(url+'/api/preview/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});assert.ok(r.ok);return r.json()};
   await session({offline:true});
+  await until(async()=>await connectionText()==="暫時離線","temporary offline status");
+  assert.equal(await hasOnlineIndicator(),false);
+  assert.ok(await evaluate("document.querySelector('#message').textContent.includes('原分頁繼續')"));
   await until(()=>evaluate("document.querySelector('#route-arrival-detail').textContent.includes('暫時離線')"),"previous confirmed arrival retained offline");
   assert.equal(await arrivalVisible(),true);
   await session({offline:false,seconds:240});
+  await until(async()=>await connectionText()==="已連線","same open page reconnects");
+  assert.equal(await evaluate("document.querySelector('#message').textContent.includes('原分頁繼續')"),false);
   const renewalVisible=()=>evaluate("!document.querySelector('#renewal-notice').classList.contains('hidden')");
   await until(renewalVisible,"pre-expiry renewal prompt");
   assert.equal((await session({})).renewRequested,false,"prompt never renews automatically");
@@ -592,8 +608,25 @@ try{
   assert.equal((await savedPlaces()).length,placeCount+2,"no fallback to draft or real location");
   await evaluate("document.querySelector('#close-saved').click();true");
   await session({seconds:0});
-  await until(()=>evaluate("!document.body.classList.contains('remote-active') && document.querySelector('#connection').textContent==='配對已失效'"),"expired session fails closed");
+  await until(async()=>await connectionText()==="請重新配對","server-rejected session returns to pairing");
+  assert.equal(await hasOnlineIndicator(),false);
   assert.equal(await renewalVisible(),false);
+  await session({seconds:7200});
+  await pair();
+  await until(async()=>await connectionText()==="已連線","new pairing after rejected session");
+  await session({seconds:4});
+  await until(()=>evaluate("document.querySelector('#session-expiry').textContent.includes('快到期 00:00:0')"),"short authorization deadline received");
+  await session({offline:true});
+  await until(async()=>await connectionText()==="已到期 · 重新配對","local deadline closes browser session offline");
+  assert.equal(await hasOnlineIndicator(),false);
+  assert.equal(await evaluate("document.body.classList.contains('remote-active')"),false);
+  await session({offline:false,seconds:7200});
+  await pair();
+  await until(async()=>await connectionText()==="已連線","new pairing before reload");
+  await call("Page.reload");
+  await until(async()=>await connectionText()==="等待配對","reloading requires a new pairing");
+  assert.equal(await hasOnlineIndicator(),false);
+  console.log("Connection states, temporary recovery, revocation, offline expiry and reload verified.");
   console.log(JSON.stringify({dark,light,saved,routeLayers,verified:"synthetic browser; no phone or external map tiles"},null,2));
   }
 }finally{

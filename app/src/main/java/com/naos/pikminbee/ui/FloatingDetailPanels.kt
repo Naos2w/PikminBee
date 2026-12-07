@@ -21,7 +21,6 @@ import com.naos.pikminbee.domain.WalkPhase
 import com.naos.pikminbee.domain.WalkSpeedMode
 import com.naos.pikminbee.domain.WalkSpeedPreset
 import com.naos.pikminbee.domain.WalkSpeedProfile
-import com.naos.pikminbee.lan.LanConnectionPhase
 import com.naos.pikminbee.lan.LanDisplay
 
 private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -251,6 +250,7 @@ internal class FloatingWifiPanel(
     }
     private val browser = widgets.button("開啟瀏覽器") { onBrowser() }
     private val device = widgets.label(12f)
+    private val browserHint = widgets.label(12f, 3)
     private var approvalId = ""
     private var renewal = false
     private val sharingNotice = widgets.label(12f, 5).apply {
@@ -293,6 +293,7 @@ internal class FloatingWifiPanel(
         root.addView(addressRow)
         root.addView(pin)
         root.addView(browser)
+        root.addView(browserHint)
         root.addView(device)
         val approvalRow = widgets.row()
         widgets.addWeighted(approvalRow, approve)
@@ -333,17 +334,11 @@ internal class FloatingWifiPanel(
         val approvalPending = view == OverlayWifiView.APPROVAL
         val canApprove = approvalPending && state.approvalId.isNotBlank()
         val session = view == OverlayWifiView.SESSION
-        val awaiting = view == OverlayWifiView.AWAITING_BROWSER
         val error = view == OverlayWifiView.ERROR
         val deviceText = when {
             approvalPending -> state.pendingDevice
-            session -> {
-                val sharing = if (lan.physicalSharingAllowed) "位置分享已開啟" else "位置未分享"
-                val identity = listOf(state.device, sharing).filter { it.isNotBlank() }.joinToString(" · ")
-                if (state.phase == LanConnectionPhase.OFFLINE) "請在原瀏覽器重開控制頁\n$identity"
-                else identity
-            }
-            awaiting -> "請回原瀏覽器完成連線"
+            session -> listOf(state.device, if (lan.physicalSharingAllowed) "位置分享已開啟" else "位置未分享")
+                .filter { it.isNotBlank() }.joinToString(" · ")
             error -> lan.note
             view == OverlayWifiView.OFF -> "點電源開啟控制"
             else -> ""
@@ -362,6 +357,8 @@ internal class FloatingWifiPanel(
         browser.visible(pairing && validAddress)
         device.updateText(deviceText)
         device.visible(deviceText.isNotBlank())
+        browserHint.updateText(state.browserHint)
+        browserHint.visible(state.browserHint.isNotBlank())
         if (!canApprove || approvalId != state.approvalId) closeApprovalOptions()
         renewal = state.renewal
         approvalId = state.approvalId
@@ -370,7 +367,8 @@ internal class FloatingWifiPanel(
         disconnect.visible(session)
         details.visible(error || (pairing && !validAddress))
         val next = listOf(view, active, validAddress, pairing && lan.pairingPin.isNotBlank(),
-            if (pairing) lan.address else "", deviceText, state.hasSession, state.label, approvalId, renewal)
+            if (pairing) lan.address else "", deviceText, state.browserHint, state.hasSession, state.label,
+            approvalId, renewal)
         val changed = structure != next
         structure = next
         return changed
