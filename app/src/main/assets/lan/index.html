@@ -289,14 +289,14 @@ body.remote-active[data-mode="settings"]:not([data-device="mobile"]) #control-pa
 #saved-search{min-height:44px}
 .saved-search-row{display:flex;align-items:center;gap:8px}
 .saved-search-row #saved-search{flex:1;min-width:0}
-.saved-sort{position:relative;flex:none}
+.saved-sort{flex:none}
 .saved-sort summary{display:flex;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--text);cursor:pointer;list-style:none}
 .saved-sort summary::-webkit-details-marker{display:none}
 .saved-sort[open] summary,.saved-sort summary:hover{background:var(--accent-soft)}
-.saved-sort-options{position:absolute;z-index:2;top:calc(100% + 5px);right:0;min-width:132px;padding:4px;border:1px solid var(--rim);border-radius:12px;background:var(--surface);box-shadow:var(--shadow)}
+.saved-sort-options{position:fixed;z-index:2;min-width:132px;padding:4px;border:1px solid var(--rim);border-radius:12px;background:var(--surface);box-shadow:var(--shadow);overflow-y:auto;overscroll-behavior:contain}
 .saved-sort-options button{display:flex;width:100%;min-height:44px;justify-content:space-between;align-items:center;gap:8px;text-align:left;border-color:transparent;background:transparent;white-space:nowrap}
 .saved-sort-options button[aria-pressed="true"]{color:var(--accent)}
-.saved-sort-options button[aria-pressed="true"]::after{content:"✓";speak:none}
+.saved-sort-options button[aria-pressed="true"]::after{content:"✓" / ""}
 @media(max-width:480px){
  .saved-sort summary{width:44px;padding:0}
  .saved-sort-label{display:none}

@@ -1840,7 +1840,22 @@ let savedTab="places";
 const savedSorts={places:"newest",routes:"existing"};
 const savedSortMenu=$("saved-sort");
 const savedSortTrigger=savedSortMenu.querySelector("summary");
+const savedSortPopup=savedSortMenu.querySelector(".saved-sort-options");
 const savedSortOptions=[...savedSortMenu.querySelectorAll("button[data-sort]")];
+function positionSavedSort() {
+  if(!savedSortMenu.open) return;
+  const gap=5, viewportPadding=8;
+  const trigger=savedSortTrigger.getBoundingClientRect();
+  const viewportHeight=document.documentElement.clientHeight;
+  const below=viewportHeight-trigger.bottom-gap-viewportPadding;
+  const above=trigger.top-gap-viewportPadding;
+  const height=Math.min(savedSortPopup.scrollHeight+2,viewportHeight-2*viewportPadding);
+  const preferredTop=below<height && above>below ? trigger.top-gap-height : trigger.bottom+gap;
+  const top=Math.max(viewportPadding,Math.min(preferredTop,viewportHeight-viewportPadding-height));
+  savedSortPopup.style.right=document.documentElement.clientWidth-trigger.right+"px";
+  savedSortPopup.style.top=top+"px";
+  savedSortPopup.style.maxHeight=height+"px";
+}
 function selectSavedTab(tab) {
   savedTab=tab==="routes"?"routes":"places";
   savedSortMenu.open=false;
@@ -2169,6 +2184,9 @@ $("close-saved").addEventListener("click",()=>$("saved-dialog").close());
 $("saved-search").addEventListener("input",renderSaved);
 $("saved-tab-places").addEventListener("click",()=>selectSavedTab("places"));
 $("saved-tab-routes").addEventListener("click",()=>selectSavedTab("routes"));
+savedSortMenu.addEventListener("toggle",positionSavedSort);
+window.addEventListener("resize",positionSavedSort);
+$("saved-dialog").addEventListener("close",()=>{savedSortMenu.open=false;});
 for(const option of savedSortOptions) option.addEventListener("click",()=>{
   savedSorts[savedTab]=option.dataset.sort;
   savedSortMenu.open=false;

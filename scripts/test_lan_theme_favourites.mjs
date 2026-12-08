@@ -411,6 +411,20 @@ try{
   await searchSaved("");
   await evaluate("document.querySelector('#saved-tab-routes').click();true");
   assert.equal(await currentSort(),"existing");
+  await call("Emulation.setDeviceMetricsOverride",{width:568,height:320,deviceScaleFactor:1,mobile:true});
+  await evaluate("document.querySelector('#saved-sort summary').click();true");
+  const landscapeSortTarget=()=>evaluate(`(()=>{
+    const menu=document.querySelector(".saved-sort-options");
+    const option=menu.querySelector('[data-sort="name"]');
+    if (!menu.style.maxHeight || menu.clientHeight < menu.scrollHeight) return false;
+    const box=option.getBoundingClientRect();
+    return option.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
+  })()`);
+  await until(landscapeSortTarget,"last sort option stays reachable in a short landscape window");
+  await evaluate("document.querySelector('#saved-sort [data-sort=name]').click();true");
+  assert.equal(await currentSort(),"name");
+  await sortBy("existing");
+  await call("Emulation.setDeviceMetricsOverride",{width:320,height:720,deviceScaleFactor:1,mobile:true});
   await evaluate("document.querySelector('#saved-tab-places').click();true");
   assert.equal(await currentSort(),"name");
   assert.deepEqual(await placeNames(),byPlaceName);
