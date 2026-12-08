@@ -31,7 +31,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.LaunchedEffect
 import com.naos.pikminbee.domain.WalkSpeedProfile
@@ -176,26 +181,40 @@ fun BeeSettingsScreen(
                             label = { Text("自訂", fontSize = 11.sp) })
                     }
                     if (customOpen) {
-                        val valid = WalkSpeedProfile.tryFixed(customValue)
+                        val focusManager = LocalFocusManager.current
+                        val number = customValue.trim().replace(',', '.')
+                        val valid = WalkSpeedProfile.tryFixed(number)
                         val min = WalkSpeedProfile.number(WalkSpeedProfile.MIN_KMH)
                         val max = WalkSpeedProfile.number(WalkSpeedProfile.MAX_KMH)
-                        val value = customValue.trim().toDoubleOrNull()
+                        val value = number.toDoubleOrNull()
                         val hint = when {
-                            valid != null -> "範圍 $min–$max km/h"
-                            customValue.isBlank() -> "請輸入速度（$min–$max km/h）"
-                            value == null || !value.isFinite() -> "請輸入有效數字（$min–$max km/h）"
-                            value < WalkSpeedProfile.MIN_KMH -> "低於下限 $min km/h，請調高後儲存"
-                            else -> "超過上限 $max km/h，請調低後儲存"
+                            valid != null || customValue.isBlank() -> "範圍 $min–$max km/h"
+                            value == null || !value.isFinite() -> "請輸入 $min–$max 之間的數字"
+                            value < WalkSpeedProfile.MIN_KMH -> "最慢 $min km/h，請調高"
+                            else -> "最快 $max km/h，請調低"
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedTextField(value = customValue, onValueChange = { customValue = it },
-                                label = { Text("自訂速度（km/h）") }, singleLine = true,
-                                supportingText = { Text(hint) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                isError = valid == null, modifier = Modifier.weight(1f))
-                            TextButton(enabled = valid != null, onClick = {
-                                valid?.let { onDefaultSpeed(it) }
-                            }) { Text("儲存") }
+                        fun saveSpeed() {
+                            val profile = valid ?: return
+                            onDefaultSpeed(profile)
+                            focusManager.clearFocus()
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedTextField(
+                                value = customValue,
+                                onValueChange = { customValue = it },
+                                label = { Text("自訂速度（km/h）") },
+                                singleLine = true,
+                                supportingText = {
+                                    Text(hint, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done,
+                                ),
+                                keyboardActions = KeyboardActions(onDone = { saveSpeed() }),
+                                isError = valid == null && customValue.isNotBlank(),
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(enabled = valid != null, onClick = ::saveSpeed) { Text("儲存") }
                         }
                     }
                     Text("下次啟動 App：${defaultSpeed.display}", color = muted, fontSize = 12.sp)
