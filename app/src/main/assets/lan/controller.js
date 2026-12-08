@@ -1374,7 +1374,12 @@ function routeDragTick() {
   if(!drag) return;
   const bounds=drag.list.getBoundingClientRect(), edge=32;
   const dy=drag.y<bounds.top+edge?-8:drag.y>bounds.bottom-edge?8:0;
-  if(dy) {drag.list.scrollTop+=dy;updateRouteDrag();}
+  const beforeScroll=drag.list.scrollTop;
+  if(dy) drag.list.scrollTop=beforeScroll+dy;
+  if(drag.pointerMoved || drag.list.scrollTop!==beforeScroll) {
+    drag.pointerMoved=false;
+    updateRouteDrag();
+  }
   routeDragFrame=requestAnimationFrame(routeDragTick);
 }
 function beginRouteDrag(event,row,index,revision) {
@@ -1382,7 +1387,7 @@ function beginRouteDrag(event,row,index,revision) {
   if(latest?.routeRevision!==revision) return;
   event.preventDefault();
   const list=$("route-order");
-  routeDrag={row,list,from:index,to:index,revision,pointerId:event.pointerId,y:event.clientY};
+  routeDrag={row,list,from:index,to:index,revision,pointerId:event.pointerId,y:event.clientY,pointerMoved:false};
   row.classList.add("stop-dragging");
   list.setPointerCapture(event.pointerId);
   routeDragFrame=requestAnimationFrame(routeDragTick);
@@ -1391,11 +1396,18 @@ const routeList=$("route-order");
 routeList.addEventListener("pointermove",event=>{
   if(routeDrag?.pointerId!==event.pointerId) return;
   event.preventDefault();
-  routeDrag.y=event.clientY;
-  updateRouteDrag();
+  if(routeDrag.y!==event.clientY) {
+    routeDrag.y=event.clientY;
+    routeDrag.pointerMoved=true;
+  }
 });
 routeList.addEventListener("pointerup",event=>{
   if(routeDrag?.pointerId!==event.pointerId) return;
+  // Release can arrive before the next frame has processed the final position.
+  if(routeDrag.pointerMoved || routeDrag.y!==event.clientY) {
+    routeDrag.y=event.clientY;
+    updateRouteDrag();
+  }
   const drag=clearRouteDrag();
   lastOrderKey="";
   if(drag.from!==drag.to && !routeEditingBusy() && latest?.routeRevision===drag.revision) {

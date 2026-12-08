@@ -226,15 +226,38 @@ try{
   await evaluate("document.querySelector('#route-order').scrollIntoView({block:'center'});document.querySelector('#route-order').scrollTop=0;true");
   const bounds=await evaluate("(()=>{const handles=[...document.querySelectorAll('#route-order .stop-grip')];return handles.map(h=>{const r=h.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})})()");
   assert.equal(bounds.length,3);
+  await evaluate(`document.querySelector('#route-order').addEventListener('pointerdown',event=>{
+    window.__qaWaypointPointer=event.pointerId;
+  },{once:true});true`);
   await call("Input.dispatchMouseEvent",{type:"mouseMoved",x:bounds[0].x,y:bounds[0].y});
   await call("Input.dispatchMouseEvent",{type:"mousePressed",x:bounds[0].x,y:bounds[0].y,button:"left",buttons:1,clickCount:1});
   await until(()=>evaluate("!!document.querySelector('.stop-dragging')"),"pointer capture on drag grip");
+  const dragScanCounts=await evaluate(`(async()=>{
+    const list=document.querySelector("#route-order");
+    const original=Element.prototype.getBoundingClientRect;
+    let reads=0;
+    Element.prototype.getBoundingClientRect=function(){
+      if(this.matches(".stop-item[data-index]"))reads++;
+      return original.call(this);
+    };
+    try {
+      for(let i=0;i<24;i++)list.dispatchEvent(new PointerEvent("pointermove",{
+        bubbles:true,pointerId:window.__qaWaypointPointer,clientY:${bounds[0].y}+(i%2?0:1),buttons:1
+      }));
+      const beforeFrame=reads;
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      return {beforeFrame,throughFrame:reads};
+    } finally {Element.prototype.getBoundingClientRect=original}
+  })()`);
+  assert.deepEqual(dragScanCounts,{beforeFrame:0,throughFrame:bounds.length},
+    "a burst of input measures each row once at the next frame");
+  console.log("Waypoint positions read for 24 pointer events:",dragScanCounts);
   await call("Input.dispatchMouseEvent",{type:"mouseMoved",x:bounds[2].x,y:bounds[2].y,button:"left",buttons:1});
   await until(()=>evaluate("[...document.querySelectorAll('#route-order .stop-item[data-index]')].at(-1).dataset.index==='0'"),"live multi-row reorder");
   assert.equal((await fixtureState()).routeRevision,oldDraft.routeRevision,"no request until pointer release");
-  await call("Input.dispatchMouseEvent",{type:"mouseReleased",x:bounds[2].x,y:bounds[2].y,button:"left",buttons:0,clickCount:1});
-  const moved=[...oldDraft.routeStops.slice(1),oldDraft.routeStops[0]];
-  await until(async()=>JSON.stringify((await fixtureState()).routeStops)===JSON.stringify(moved),"atomic drag commit");
+  await call("Input.dispatchMouseEvent",{type:"mouseReleased",x:bounds[1].x,y:bounds[1].y,button:"left",buttons:0,clickCount:1});
+  const moved=[oldDraft.routeStops[1],oldDraft.routeStops[0],oldDraft.routeStops[2]];
+  await until(async()=>JSON.stringify((await fixtureState()).routeStops)===JSON.stringify(moved),"atomic drag commit uses final release position");
   assert.equal((await fixtureState()).routeRevision,oldDraft.routeRevision+1);
   await until(()=>evaluate("document.querySelectorAll('#route-order .stop-grip').length===3"),"confirmed rows after drag");
   const stale=await fetch(url+"/api/points/reorder",{method:"POST",headers:{"Content-Type":"application/json"},
