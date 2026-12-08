@@ -34,7 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naos.pikminbee.data.SavedRoute
-import com.naos.pikminbee.data.SavedRouteListPolicy
 
 /** Route favourites are distinct from single-location favourites and live walking state. */
 @Composable
@@ -66,7 +65,7 @@ fun RouteLibraryPanel(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    SavedRouteListPolicy.display(routes).forEach { route ->
+                    routes.forEach { route ->
                         key(route.id) {
                             var menuOpen by remember { mutableStateOf(false) }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

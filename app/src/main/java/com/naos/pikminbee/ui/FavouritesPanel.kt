@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,7 +47,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,11 +58,12 @@ import com.naos.pikminbee.data.SavedPlace
 import com.naos.pikminbee.data.SavedPlaceListPolicy
 import com.naos.pikminbee.data.SavedPlaceTimePolicy
 import com.naos.pikminbee.data.SavedPlaceMetadataPolicy
+import com.naos.pikminbee.data.SavedRouteListPolicy
 import kotlinx.coroutines.delay
 
 /** Compact two-line place cards; selection never starts mock GPS. */
 @Composable
-fun FavouritesPanel(
+internal fun FavouritesPanel(
     places: List<SavedPlace>,
     routeCount: Int,
     foreground: Color,
@@ -76,6 +81,10 @@ fun FavouritesPanel(
     backfillBusy: Boolean,
     backfillMessage: String,
     onBackfill: (Long?) -> Unit,
+    placeSort: SavedPlaceListPolicy.Sort,
+    onPlaceSort: (SavedPlaceListPolicy.Sort) -> Unit,
+    routeSort: SavedRouteListPolicy.Sort,
+    onRouteSort: (SavedRouteListPolicy.Sort) -> Unit,
     routeContent: @Composable (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -96,8 +105,8 @@ fun FavouritesPanel(
             nowMillis = System.currentTimeMillis()
         }
     }
-    val display = remember(places, search) {
-        SavedPlaceListPolicy.display(places, search)
+    val display = remember(places, search, placeSort) {
+        SavedPlaceListPolicy.display(places, search, placeSort)
     }
     val hasIncomplete = places.any(SavedPlaceMetadataPolicy::incomplete)
     Column(Modifier.fillMaxWidth().fillMaxHeight(0.76f).padding(horizontal = 17.dp, vertical = 5.dp),
@@ -158,12 +167,27 @@ fun FavouritesPanel(
             }
         }
         if ((if (showingRoutes) routeCount > 0 else places.isNotEmpty()) || search.isNotEmpty()) {
-            OutlinedTextField(
-                value = search, onValueChange = { search = it.take(80) },
-                placeholder = { Text("搜尋地名、城市、國家或路線") },
-                label = { Text("搜尋收藏") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val showSortLabel = maxWidth >= 420.dp
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = search, onValueChange = { search = it.take(80) },
+                        placeholder = { Text("搜尋地名、城市、國家或路線") },
+                        label = { Text("搜尋收藏") }, singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FavouriteSortButton(
+                        showLabel = showSortLabel,
+                        showingRoutes = showingRoutes,
+                        foreground = foreground,
+                        placeSort = placeSort,
+                        onPlaceSort = onPlaceSort,
+                        routeSort = routeSort,
+                        onRouteSort = onRouteSort,
+                    )
+                }
+            }
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -290,5 +314,67 @@ fun FavouritesPanel(
                 TextButton(onClick = { deleting = null }) { Text("取消") }
             },
         )
+    }
+}
+
+@Composable
+private fun FavouriteSortButton(
+    showLabel: Boolean,
+    showingRoutes: Boolean,
+    foreground: Color,
+    placeSort: SavedPlaceListPolicy.Sort,
+    onPlaceSort: (SavedPlaceListPolicy.Sort) -> Unit,
+    routeSort: SavedRouteListPolicy.Sort,
+    onRouteSort: (SavedRouteListPolicy.Sort) -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val options = buildList {
+        if (showingRoutes) {
+            add(Triple("原本順序", routeSort == SavedRouteListPolicy.Sort.EXISTING) {
+                onRouteSort(SavedRouteListPolicy.Sort.EXISTING)
+            })
+            add(Triple("最近新增", routeSort == SavedRouteListPolicy.Sort.NEWEST) {
+                onRouteSort(SavedRouteListPolicy.Sort.NEWEST)
+            })
+            add(Triple("名稱", routeSort == SavedRouteListPolicy.Sort.NAME) {
+                onRouteSort(SavedRouteListPolicy.Sort.NAME)
+            })
+        } else {
+            add(Triple("最近新增", placeSort == SavedPlaceListPolicy.Sort.NEWEST) {
+                onPlaceSort(SavedPlaceListPolicy.Sort.NEWEST)
+            })
+            add(Triple("名稱", placeSort == SavedPlaceListPolicy.Sort.NAME) {
+                onPlaceSort(SavedPlaceListPolicy.Sort.NAME)
+            })
+        }
+    }
+    val buttonModifier = Modifier.semantics {
+        contentDescription = "排序"
+        options.firstOrNull { it.second }?.let { stateDescription = it.first }
+    }
+    Box {
+        if (showLabel) {
+            OutlinedButton(onClick = { menuOpen = true }, modifier = buttonModifier) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NaosActionIcon(NaosActionGlyph.SORT, foreground)
+                    Text("排序")
+                }
+            }
+        } else {
+            OutlinedIconButton(onClick = { menuOpen = true }, modifier = buttonModifier.size(48.dp)) {
+                NaosActionIcon(NaosActionGlyph.SORT, foreground)
+            }
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            options.forEach { (label, active, choose) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    modifier = Modifier.semantics { selected = active },
+                    trailingIcon = { if (active) NaosActionIcon(NaosActionGlyph.DONE, foreground) },
+                    onClick = { menuOpen = false; choose() },
+                )
+            }
+        }
     }
 }

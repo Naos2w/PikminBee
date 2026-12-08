@@ -81,6 +81,7 @@ import com.naos.pikminbee.data.PlaceLookup
 import com.naos.pikminbee.data.PlaceSuggestion
 import com.naos.pikminbee.data.PlaceSuggestionPolicy
 import com.naos.pikminbee.data.SavedPlaceMetadataPolicy
+import com.naos.pikminbee.data.SavedPlaceListPolicy
 import com.naos.pikminbee.flower.FlowerCatalogStore
 import com.naos.pikminbee.flower.FlowerJsonCodec
 import com.naos.pikminbee.data.MapAppearance
@@ -95,6 +96,7 @@ import com.naos.pikminbee.domain.WalkSpeedProfile
 import com.naos.pikminbee.domain.MockGpsJitterLevel
 import com.naos.pikminbee.data.SavedRouteState
 import com.naos.pikminbee.data.SavedRoute
+import com.naos.pikminbee.data.SavedRouteListPolicy
 import com.naos.pikminbee.gpx.GpxCodec
 import com.naos.pikminbee.gpx.GpxImport
 import com.naos.pikminbee.domain.Coordinate
@@ -249,6 +251,8 @@ private fun PikminBeeScreen() {
     }
     var places by remember { mutableStateOf(prefs.places()) }
     var showFavourites by rememberSaveable { mutableStateOf(false) }
+    var favouritePlaceSort by rememberSaveable { mutableStateOf(SavedPlaceListPolicy.Sort.NEWEST) }
+    var favouriteRouteSort by rememberSaveable { mutableStateOf(SavedRouteListPolicy.Sort.EXISTING) }
     var backfillingPlaces by remember { mutableStateOf(false) }
     var backfillResult by remember { mutableStateOf("") }
     var lastBatchPlaceId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -1559,6 +1563,10 @@ private fun PikminBeeScreen() {
                     onExportLegacy = { exportFlowers.launch("PikminBee-legacy-flowers.geojson") },
                     places = places,
                     routeCount = savedRoutes.size,
+                    placeSort = favouritePlaceSort,
+                    onPlaceSort = { favouritePlaceSort = it },
+                    routeSort = favouriteRouteSort,
+                    onRouteSort = { favouriteRouteSort = it },
                     foreground = foreground,
                     muted = muted,
                     savingPlace = savingPlace,
@@ -1623,12 +1631,13 @@ private fun PikminBeeScreen() {
                         }
                     },
                     routeContent = { query ->
+                        val displayedRoutes = remember(savedRoutes, query, favouriteRouteSort) {
+                            SavedRouteListPolicy.display(savedRoutes, query, favouriteRouteSort)
+                        }
                         RouteLibraryPanel(
                             feedback = routeLibraryFeedback, searching = query.isNotBlank(),
                             needsWaypoint = roadStops.isEmpty(),
-                            routes = savedRoutes.filter {
-                                query.isBlank() || it.name.contains(query, ignoreCase = true)
-                            },
+                            routes = displayedRoutes,
                             foreground = foreground, muted = muted,
                             onRename = ::renameRoute,
                             onLoad = { route -> loadRoute(route.id) },
