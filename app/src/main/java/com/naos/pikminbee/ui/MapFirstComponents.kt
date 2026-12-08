@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
@@ -369,6 +370,7 @@ fun CoordinateTopBar(
     dark: Boolean,
     modifier: Modifier = Modifier,
     backdrop: Bitmap? = null,
+    trailingActions: @Composable RowScope.() -> Unit = {},
 ) {
     val palette = NaosDesignSystem.palette(LocalNaosVisualState.current.family, dark)
     var editor by remember { mutableStateOf(CoordinateInputEditorState()) }
@@ -505,6 +507,7 @@ fun CoordinateTopBar(
                     }
                 }
             }
+            trailingActions()
             IconButton(
                 onClick = { dismissEditor(); if (!showingEditor) onFavourites() },
                 modifier = Modifier.size(48.dp).semantics {

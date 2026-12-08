@@ -1562,7 +1562,7 @@ private fun PikminBeeScreen() {
                 FavouritesPanel(
                     onExportLegacy = { exportFlowers.launch("PikminBee-legacy-flowers.geojson") },
                     places = places,
-                    routeCount = savedRoutes.size,
+                    routes = savedRoutes,
                     placeSort = favouritePlaceSort,
                     onPlaceSort = { favouritePlaceSort = it },
                     routeSort = favouriteRouteSort,
@@ -1630,12 +1630,9 @@ private fun PikminBeeScreen() {
                             }
                         }
                     },
-                    routeContent = { query ->
-                        val displayedRoutes = remember(savedRoutes, query, favouriteRouteSort) {
-                            SavedRouteListPolicy.display(savedRoutes, query, favouriteRouteSort)
-                        }
+                    routeContent = { displayedRoutes, searching ->
                         RouteLibraryPanel(
-                            feedback = routeLibraryFeedback, searching = query.isNotBlank(),
+                            feedback = routeLibraryFeedback, searching = searching,
                             needsWaypoint = roadStops.isEmpty(),
                             routes = displayedRoutes,
                             foreground = foreground, muted = muted,

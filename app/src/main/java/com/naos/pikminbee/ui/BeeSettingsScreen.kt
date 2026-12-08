@@ -120,7 +120,6 @@ fun BeeSettingsScreen(
     Column(
         Modifier.fillMaxSize().background(palette.bg)
             .statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(if (section == null) overviewScroll else pageScroll)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -136,213 +135,219 @@ fun BeeSettingsScreen(
                 Text("?", fontSize = 21.sp, color = foreground)
             }
         }
-        if (section == null) {
-            Surface(modifier = Modifier.fillMaxWidth(),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                color = palette.surface) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("介面外觀", fontWeight = FontWeight.SemiBold, color = foreground)
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(MapAppearance.SYSTEM to "系統", MapAppearance.LIGHT to "淺色",
-                            MapAppearance.DARK to "深色").forEach { (option, label) ->
-                            FilterChip(selected = appearance == option, onClick = { onAppearance(option) },
-                                label = { Text(label) })
-                        }
-                    }
-                    if (BuildConfig.HAS_GOOGLE_MAPS_KEY) {
-                        Text("地圖來源", fontSize = 12.sp, color = muted)
+        Column(
+            Modifier.fillMaxWidth().weight(1f)
+                .verticalScroll(if (section == null) overviewScroll else pageScroll),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (section == null) {
+                Surface(modifier = Modifier.fillMaxWidth(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    color = palette.surface) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("介面外觀", fontWeight = FontWeight.SemiBold, color = foreground)
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            MapBasemapPolicy.availableProviders(true).forEach { option ->
-                                FilterChip(selected = provider == option, onClick = { onProvider(option) },
-                                    label = { Text(if (option == MapProvider.OPEN_FREE_MAP) "OpenFreeMap" else "Google Maps") })
+                            listOf(MapAppearance.SYSTEM to "系統", MapAppearance.LIGHT to "淺色",
+                                MapAppearance.DARK to "深色").forEach { (option, label) ->
+                                FilterChip(selected = appearance == option, onClick = { onAppearance(option) },
+                                    label = { Text(label) })
+                            }
+                        }
+                        if (BuildConfig.HAS_GOOGLE_MAPS_KEY) {
+                            Text("地圖來源", fontSize = 12.sp, color = muted)
+                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                MapBasemapPolicy.availableProviders(true).forEach { option ->
+                                    FilterChip(selected = provider == option, onClick = { onProvider(option) },
+                                        label = { Text(if (option == MapProvider.OPEN_FREE_MAP) "OpenFreeMap" else "Google Maps") })
+                                }
                             }
                         }
                     }
                 }
-            }
-            Surface(modifier = Modifier.fillMaxWidth(),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                color = palette.surface) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("預設速度", fontWeight = FontWeight.SemiBold, color = foreground)
+                Surface(modifier = Modifier.fillMaxWidth(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    color = palette.surface) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("預設速度", fontWeight = FontWeight.SemiBold, color = foreground)
+                        androidx.compose.foundation.layout.FlowRow(
+                            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            WalkSpeedPreset.entries.forEach { option ->
+                                FilterChip(selected = !customOpen && defaultSpeed.mode == WalkSpeedMode.PRESET &&
+                                    defaultSpeed.preset == option, onClick = {
+                                        customOpen = false
+                                        onDefaultSpeed(WalkSpeedProfile.preset(option))
+                                    }, label = {
+                                        Text(option.label + "\n" + WalkSpeedProfile.number(option.kilometresPerHour),
+                                            fontSize = 11.sp, lineHeight = 15.sp)
+                                    })
+                            }
+                            FilterChip(selected = customOpen, onClick = { customOpen = true },
+                                label = { Text("自訂", fontSize = 11.sp) })
+                        }
+                        if (customOpen) {
+                            val focusManager = LocalFocusManager.current
+                            val number = customValue.trim().replace(',', '.')
+                            val valid = WalkSpeedProfile.tryFixed(number)
+                            val min = WalkSpeedProfile.number(WalkSpeedProfile.MIN_KMH)
+                            val max = WalkSpeedProfile.number(WalkSpeedProfile.MAX_KMH)
+                            val value = number.toDoubleOrNull()
+                            val hint = when {
+                                valid != null || customValue.isBlank() -> "範圍 $min–$max km/h"
+                                value == null || !value.isFinite() -> "請輸入 $min–$max 之間的數字"
+                                value < WalkSpeedProfile.MIN_KMH -> "最慢 $min km/h，請調高"
+                                else -> "最快 $max km/h，請調低"
+                            }
+                            fun saveSpeed() {
+                                val profile = valid ?: return
+                                onDefaultSpeed(profile)
+                                focusManager.clearFocus()
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedTextField(
+                                    value = customValue,
+                                    onValueChange = { customValue = it },
+                                    label = { Text("自訂速度（km/h）") },
+                                    singleLine = true,
+                                    supportingText = {
+                                        Text(hint, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                    },
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(onDone = { saveSpeed() }),
+                                    isError = valid == null && customValue.isNotBlank(),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(enabled = valid != null, onClick = ::saveSpeed) { Text("儲存") }
+                            }
+                        }
+                        Text("下次啟動 App：${defaultSpeed.display}", color = muted, fontSize = 12.sp)
+                    }
+                }
+                Surface(modifier = Modifier.fillMaxWidth(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    color = palette.surface) {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .toggleable(value = overlayVisible, role = Role.Switch, onValueChange = { onOverlay() }),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("懸浮控制", modifier = Modifier.weight(1f), color = foreground)
+                            Switch(checked = overlayVisible, onCheckedChange = null)
+                        }
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .toggleable(value = overlayHoldHints, role = Role.Switch, onValueChange = onOverlayHoldHints),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("長按圖示提示", modifier = Modifier.weight(1f), color = foreground)
+                            Switch(checked = overlayHoldHints, onCheckedChange = null)
+                        }
+                        if (statusMessage.contains("懸浮") || statusMessage.contains("授權")) {
+                            Text(statusMessage, color = muted, fontSize = 12.sp)
+                        }
+                    }
+                }
+                val rows = listOf(
+                    Triple("route", NaosActionGlyph.SPEED, "%.1f".format(java.util.Locale.US, virtualStrideMetres * 100).removeSuffix(".0") + " 公分"),
+                    Triple("gps", NaosActionGlyph.REAL_GPS, if (mockGpsJitterLevel == MockGpsJitterLevel.OFF) "關閉" else "${mockGpsJitterLevel.metres} 公尺"),
+                    Triple("overlay", NaosActionGlyph.MORE, ""),
+                    Triple("wifi", NaosActionGlyph.WIFI, lan.connection.label),
+                    Triple("permission", NaosActionGlyph.STEPS, ""),
+                    Triple("health", NaosActionGlyph.STEPS, "Health Connect"),
+                )
+                rows.forEach { (id, glyph, value) ->
+                    Surface(modifier = Modifier.fillMaxWidth().clickable { section = id },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = palette.surface) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            NaosActionIcon(glyph, foreground)
+                            Text(titles.getValue(id), color = foreground, fontSize = 15.sp,
+                                modifier = Modifier.weight(1f))
+                            if (value.isNotBlank()) Text(value, color = muted, fontSize = 11.sp,
+                                maxLines = 2)
+                            Text("›", color = muted, fontSize = 23.sp)
+                        }
+                    }
+                }
+                SelectionContainer {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(installed.displayName, color = muted, fontSize = 12.sp)
+                        Text("版本碼：${installed.code?.toString() ?: "待確認"}", color = muted, fontSize = 10.sp)
+                    }
+                }
+            } else if (section == "health") {
+                HealthConnectReadSettings(palette = palette)
+            } else Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+                color = palette.surface,
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (section) {
+                        "route" -> {
+                    VirtualStrideEditor(
+                        strideMetres = virtualStrideMetres,
+                        onApply = onVirtualStrideMetres,
+                        muted = muted,
+                    )
+
+                        }
+                        "gps" -> {
+                    Text("漂移範圍",
+                        fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = foreground)
                     androidx.compose.foundation.layout.FlowRow(
-                        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        WalkSpeedPreset.entries.forEach { option ->
-                            FilterChip(selected = !customOpen && defaultSpeed.mode == WalkSpeedMode.PRESET &&
-                                defaultSpeed.preset == option, onClick = {
-                                    customOpen = false
-                                    onDefaultSpeed(WalkSpeedProfile.preset(option))
-                                }, label = {
-                                    Text(option.label + "\n" + WalkSpeedProfile.number(option.kilometresPerHour),
-                                        fontSize = 11.sp, lineHeight = 15.sp)
-                                })
-                        }
-                        FilterChip(selected = customOpen, onClick = { customOpen = true },
-                            label = { Text("自訂", fontSize = 11.sp) })
-                    }
-                    if (customOpen) {
-                        val focusManager = LocalFocusManager.current
-                        val number = customValue.trim().replace(',', '.')
-                        val valid = WalkSpeedProfile.tryFixed(number)
-                        val min = WalkSpeedProfile.number(WalkSpeedProfile.MIN_KMH)
-                        val max = WalkSpeedProfile.number(WalkSpeedProfile.MAX_KMH)
-                        val value = number.toDoubleOrNull()
-                        val hint = when {
-                            valid != null || customValue.isBlank() -> "範圍 $min–$max km/h"
-                            value == null || !value.isFinite() -> "請輸入 $min–$max 之間的數字"
-                            value < WalkSpeedProfile.MIN_KMH -> "最慢 $min km/h，請調高"
-                            else -> "最快 $max km/h，請調低"
-                        }
-                        fun saveSpeed() {
-                            val profile = valid ?: return
-                            onDefaultSpeed(profile)
-                            focusManager.clearFocus()
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedTextField(
-                                value = customValue,
-                                onValueChange = { customValue = it },
-                                label = { Text("自訂速度（km/h）") },
-                                singleLine = true,
-                                supportingText = {
-                                    Text(hint, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                },
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done,
-                                ),
-                                keyboardActions = KeyboardActions(onDone = { saveSpeed() }),
-                                isError = valid == null && customValue.isNotBlank(),
-                                modifier = Modifier.weight(1f),
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        MockGpsJitterLevel.entries.forEach { option ->
+                            val label = when (option) {
+                                MockGpsJitterLevel.OFF -> "關閉"
+                                MockGpsJitterLevel.LOW -> "0.5 公尺"
+                                MockGpsJitterLevel.MEDIUM -> "1.0 公尺"
+                                MockGpsJitterLevel.HIGH -> "1.5 公尺"
+                            }
+                            FilterChip(
+                                selected = mockGpsJitterLevel == option,
+                                onClick = { onMockGpsJitterLevel(option) },
+                                label = { Text(label, fontSize = 12.sp) },
                             )
-                            TextButton(enabled = valid != null, onClick = ::saveSpeed) { Text("儲存") }
                         }
                     }
-                    Text("下次啟動 App：${defaultSpeed.display}", color = muted, fontSize = 12.sp)
-                }
-            }
-            Surface(modifier = Modifier.fillMaxWidth(),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                color = palette.surface) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+
+                        }
+                        "overlay" -> {
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .toggleable(value = overlayVisible, role = Role.Switch, onValueChange = { onOverlay() }),
+                        .toggleable(value = overlayGuideEnabled, role = Role.Switch, onValueChange = onOverlayGuideEnabled),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text("懸浮控制", modifier = Modifier.weight(1f), color = foreground)
-                        Switch(checked = overlayVisible, onCheckedChange = null)
+                        Text("首次開啟顯示教學", modifier = Modifier.weight(1f), color = foreground, fontSize = 14.sp)
+                        Switch(checked = overlayGuideEnabled, onCheckedChange = null)
                     }
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .toggleable(value = overlayHoldHints, role = Role.Switch, onValueChange = onOverlayHoldHints),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text("長按圖示提示", modifier = Modifier.weight(1f), color = foreground)
-                        Switch(checked = overlayHoldHints, onCheckedChange = null)
+                    TextButton(onClick = onReplayOverlayGuide) {
+                        Text("重看教學")
                     }
-                    if (statusMessage.contains("懸浮") || statusMessage.contains("授權")) {
-                        Text(statusMessage, color = muted, fontSize = 12.sp)
-                    }
-                }
-            }
-            val rows = listOf(
-                Triple("route", NaosActionGlyph.SPEED, "%.1f".format(java.util.Locale.US, virtualStrideMetres * 100).removeSuffix(".0") + " 公分"),
-                Triple("gps", NaosActionGlyph.REAL_GPS, if (mockGpsJitterLevel == MockGpsJitterLevel.OFF) "關閉" else "${mockGpsJitterLevel.metres} 公尺"),
-                Triple("overlay", NaosActionGlyph.MORE, ""),
-                Triple("wifi", NaosActionGlyph.WIFI, lan.connection.label),
-                Triple("permission", NaosActionGlyph.STEPS, ""),
-                Triple("health", NaosActionGlyph.STEPS, "Health Connect"),
-            )
-            rows.forEach { (id, glyph, value) ->
-                Surface(modifier = Modifier.fillMaxWidth().clickable { section = id },
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = palette.surface) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        NaosActionIcon(glyph, foreground)
-                        Text(titles.getValue(id), color = foreground, fontSize = 15.sp,
-                            modifier = Modifier.weight(1f))
-                        if (value.isNotBlank()) Text(value, color = muted, fontSize = 11.sp,
-                            maxLines = 2)
-                        Text("›", color = muted, fontSize = 23.sp)
-                    }
-                }
-            }
-            SelectionContainer {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(installed.displayName, color = muted, fontSize = 12.sp)
-                    Text("版本碼：${installed.code?.toString() ?: "待確認"}", color = muted, fontSize = 10.sp)
-                }
-            }
-        } else if (section == "health") {
-            HealthConnectReadSettings(palette = palette)
-        } else Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
-            color = palette.surface,
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (section) {
-                    "route" -> {
-                VirtualStrideEditor(
-                    strideMetres = virtualStrideMetres,
-                    onApply = onVirtualStrideMetres,
-                    muted = muted,
-                )
 
-                    }
-                    "gps" -> {
-                Text("漂移範圍",
-                    fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = foreground)
-                androidx.compose.foundation.layout.FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    MockGpsJitterLevel.entries.forEach { option ->
-                        val label = when (option) {
-                            MockGpsJitterLevel.OFF -> "關閉"
-                            MockGpsJitterLevel.LOW -> "0.5 公尺"
-                            MockGpsJitterLevel.MEDIUM -> "1.0 公尺"
-                            MockGpsJitterLevel.HIGH -> "1.5 公尺"
                         }
-                        FilterChip(
-                            selected = mockGpsJitterLevel == option,
-                            onClick = { onMockGpsJitterLevel(option) },
-                            label = { Text(label, fontSize = 12.sp) },
-                        )
-                    }
-                }
+                        "wifi" -> WifiControlPanel(isMockActive = mockActive,
+                            foreground = foreground, muted = muted, onMessage = onMessage)
+                        "permission" -> {
+                            TextButton(onClick = onPermissions) { Text("檢查 Android 權限與模擬位置") }
+                    BackgroundSessionPanel(
+                        isMockActive = mockActive,
+                        checkpoint = checkpoint,
+                        foreground = foreground,
+                        muted = muted,
+                        onMessage = onMessage,
+                        onAskLocationPermission = onAskLocation,
+                    )
 
-                    }
-                    "overlay" -> {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .toggleable(value = overlayGuideEnabled, role = Role.Switch, onValueChange = onOverlayGuideEnabled),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text("首次開啟顯示教學", modifier = Modifier.weight(1f), color = foreground, fontSize = 14.sp)
-                    Switch(checked = overlayGuideEnabled, onCheckedChange = null)
-                }
-                TextButton(onClick = onReplayOverlayGuide) {
-                    Text("重看教學")
-                }
-
-                    }
-                    "wifi" -> WifiControlPanel(isMockActive = mockActive,
-                        foreground = foreground, muted = muted, onMessage = onMessage)
-                    "permission" -> {
-                        TextButton(onClick = onPermissions) { Text("檢查 Android 權限與模擬位置") }
-                BackgroundSessionPanel(
-                    isMockActive = mockActive,
-                    checkpoint = checkpoint,
-                    foreground = foreground,
-                    muted = muted,
-                    onMessage = onMessage,
-                    onAskLocationPermission = onAskLocation,
-                )
-
-                    }
-                    "about" -> SelectionContainer {
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(installed.displayName, color = foreground, fontSize = 16.sp)
-                            Text("版本碼：${installed.code?.toString() ?: "待確認"}", color = muted, fontSize = 12.sp)
                         }
+                        "about" -> SelectionContainer {
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(installed.displayName, color = foreground, fontSize = 16.sp)
+                                Text("版本碼：${installed.code?.toString() ?: "待確認"}", color = muted, fontSize = 12.sp)
+                            }
+                        }
+                        else -> Unit
                     }
-                    else -> Unit
                 }
             }
         }

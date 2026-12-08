@@ -148,21 +148,41 @@ fun MapFirstShell(
         if (detailsOpen) detailsScrollState.scrollTo(0)
     }
     val p = NaosDesignSystem.palette(LocalNaosVisualState.current.family, dark)
-    val heightDp = LocalConfiguration.current.screenHeightDp
+    val configuration = LocalConfiguration.current
+    val heightDp = configuration.screenHeightDp
     val active = modeIndex.coerceIn(0, 1)
     // Ongoing walking must remain controllable even after changing map tabs.
     val routePanel = active == 1
     val showQuick = routePanel || routeActive
     val routeExpanded = routePanel && detailsOpen
+    val shortRouteLayout = routePanel && heightDp < 360 && configuration.screenWidthDp >= 460
+    val toolbarVisible = !shortRouteLayout || !routeExpanded
     BackHandler(enabled = controlsVisible && routeExpanded) { detailsOpen = false }
     val density = LocalDensity.current
+    val cameraFollowControl: @Composable (Modifier) -> Unit = { modifier ->
+        IconButton(
+            onClick = onToggleRouteCameraFollow,
+            modifier = modifier
+                .background(if (routeCameraFollowing) p.accent else Color.Transparent,
+                    RoundedCornerShape(16.dp))
+                .semantics {
+                    contentDescription = if (routeCameraFollowing)
+                        "停止跟隨目前位置" else "跟隨目前位置（僅移動地圖）"
+                },
+        ) {
+            Text(if (routeCameraFollowing) "跟隨中" else "跟隨", maxLines = 1,
+                fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                color = if (routeCameraFollowing) Color.White else p.ink)
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(p.bg)) {
         var toolbarHeight by remember { mutableIntStateOf(0) }
         var dockHeight by remember { mutableIntStateOf(0) }
         var walkCardHeight by remember { mutableIntStateOf(0) }
         val bottomControls = if (showQuick) maxOf(dockHeight, walkCardHeight) else dockHeight
-        mapContent(if (controlsVisible) (bottomControls - toolbarHeight) / 2 else 0)
+        val topControls = if (toolbarVisible) toolbarHeight else 0
+        mapContent(if (controlsVisible) (bottomControls - topControls) / 2 else 0)
         if (controlsVisible && (!detailsOpen || routePanel)) {
 
         // Bottom dock: 14dp side margins, 78dp body. The map remains fully
@@ -201,13 +221,19 @@ fun MapFirstShell(
                     palette = p,
                     onMode = { index -> if (index != active) detailsOpen = false; onMode(index) },
                     onSettings = onSettings,
+                    height = if (shortRouteLayout) 48.dp else 55.dp,
                 )
             }
         }
 
         if (showQuick) {
-            val compactHeight = if (routeActive || walkStopped) 162.dp else 118.dp
-            val expandedHeight = (heightDp.dp * .48f).coerceAtLeast(compactHeight)
+            val compactHeight = when {
+                routeActive || walkStopped -> 162.dp
+                shortRouteLayout -> 100.dp
+                else -> 118.dp
+            }
+            val expandedHeight = (heightDp.dp * (if (shortRouteLayout) .62f else .48f))
+                .coerceAtLeast(compactHeight)
             var dragHeight by remember(active, controlsVisible) { mutableStateOf<Dp?>(null) }
             val panelHeight by animateDpAsState(
                 targetValue = dragHeight ?: if (routeExpanded) expandedHeight else compactHeight,
@@ -296,7 +322,7 @@ fun MapFirstShell(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Column(Modifier.weight(1f).then(if (routePanel) Modifier.clickable { detailsOpen = true } else Modifier)) {
-                        Text(
+                        if (!shortRouteLayout || activeWalking || walkStopped) Text(
                             when {
                                 activeWalking && routePaused -> "已暫停 · 本次估算"
                                 activeWalking -> "行走中 · 本次估算"
@@ -395,7 +421,7 @@ fun MapFirstShell(
                 } else if (!activeWalking && message.isNotBlank()) {
                     Text(message, color = if (message.contains("失敗") || message.contains("無法"))
                         Color(BeeActionColors.STOP_RED) else p.muted,
-                        fontSize = 11.sp, maxLines = 3)
+                        fontSize = 11.sp, maxLines = if (shortRouteLayout) 1 else 3)
                 }
                 if (activeWalking && walkingProgress.totalMetres > 0.0) {
                     val total = walkingProgress.totalMetres / 1000.0
@@ -428,7 +454,7 @@ fun MapFirstShell(
             }
         }
 
-        CoordinateTopBar(
+        if (toolbarVisible) CoordinateTopBar(
             value = coordinateInput,
             onValueChange = onCoordinateChange,
             onTeleport = onCoordinateTeleport,
@@ -446,9 +472,20 @@ fun MapFirstShell(
                 .statusBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 9.dp),
             backdrop = backdrop,
+            trailingActions = {
+                if (shortRouteLayout) {
+                    if (routeCameraAvailable) cameraFollowControl(Modifier.size(48.dp))
+                    IconButton(
+                        onClick = { detailsOpen = false; onCurrentLocation() },
+                        modifier = Modifier.size(48.dp).semantics {
+                            contentDescription = "地圖移至目前位置，不會瞬移"
+                        },
+                    ) { NaosModeIcon(4, p.ink, Modifier.size(24.dp)) }
+                }
+            },
         )
 
-        if (lan.active || lan.connection.phase.name == "ERROR") {
+        if (toolbarVisible && (lan.active || lan.connection.phase.name == "ERROR")) {
             Surface(
                 modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding()
                     .padding(top = 85.dp, end = 16.dp).clickable { onWifiSettings() },
@@ -459,7 +496,7 @@ fun MapFirstShell(
             }
         }
 
-        if (!routeExpanded) Column(
+        if (!routeExpanded && !shortRouteLayout) Column(
             modifier = Modifier.align(Alignment.BottomEnd)
                 .padding(end = 16.dp,
                     bottom = if (showQuick && walkCardHeight > 0) with(density) { walkCardHeight.toDp() } + 4.dp else 132.dp),
@@ -468,20 +505,7 @@ fun MapFirstShell(
         ) {
             if (routeCameraAvailable) {
                 MapGlass(dark, Modifier.size(52.dp), backdrop) {
-                    IconButton(
-                        onClick = onToggleRouteCameraFollow,
-                        modifier = Modifier.fillMaxSize()
-                            .background(if (routeCameraFollowing) p.accent else Color.Transparent,
-                                RoundedCornerShape(16.dp))
-                            .semantics {
-                                contentDescription = if (routeCameraFollowing)
-                                    "停止跟隨目前位置" else "跟隨目前位置（僅移動地圖）"
-                            },
-                    ) {
-                        Text(if (routeCameraFollowing) "跟隨中" else "跟隨",
-                            fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                            color = if (routeCameraFollowing) Color.White else p.ink)
-                    }
+                    cameraFollowControl(Modifier.fillMaxSize())
                 }
             }
             CurrentLocationMapButton(
