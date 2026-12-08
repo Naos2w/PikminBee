@@ -18,6 +18,7 @@ let connected = false;
 let remoteLinkHealthy = true;
 let refreshing = false;
 let routeMutationPending = false, routeStateVersion = 0;
+let reverseUndoRevision = null;
 let routeDrag = null;
 let routeDragFrame = 0;
 let map = null, maplibre = null;
@@ -97,6 +98,7 @@ function showConnection(label, online = false) {
 
 function endBrowserSession(label, message) {
   token = null; connected = false; remoteLinkHealthy = false;
+  reverseUndoRevision = null;
   setRouteCameraFollow(false);
   updateRouteCameraControl();
   resetRouteArrivalNotice();
@@ -1486,6 +1488,25 @@ async function promoteFirstOrigin(revision) {
 }
 $("promote-first-origin").addEventListener("click",()=>promoteFirstOrigin(latest?.routeRevision));
 
+function canReverseRoute() {
+  return mode==="ROUTE" && connected && remoteLinkHealthy && !!token && Date.now()<sessionDeadlineMs &&
+    !routeEditingBusy() && latest?.canReverseRoute === true && Number.isSafeInteger(latest.routeRevision);
+}
+async function reverseRoute(undo) {
+  if (!canReverseRoute()) return;
+  const revision = latest.routeRevision;
+  if (undo && revision !== reverseUndoRevision) return;
+  const session = token;
+  if (!await act("/api/points/reverse", {mode:"ROUTE", expectedRevision:revision}) || token !== session) return;
+  // Reversal is its own inverse. The same version check protects undo from newer edits.
+  reverseUndoRevision = undo ? null : revision + 1;
+  if (undo) setMessage("已復原原本的路線草稿");
+  updateRouteControls();
+  if (undo && !$("reverse-route").disabled) $("reverse-route").focus();
+}
+$("reverse-route").addEventListener("click", () => reverseRoute(false));
+$("undo-route-reversal").addEventListener("click", () => reverseRoute(true));
+
 function updateRouteControls() {
   updateRouteCameraControl();
   const navigating = mode === "ROUTE";
@@ -1510,6 +1531,12 @@ function updateRouteControls() {
   $("set-origin").disabled = !navigating || busy;
   $("promote-first-origin").disabled = !navigating || !connected || !remoteLinkHealthy || routeEditingBusy() ||
     !stops.length || !Number.isSafeInteger(latest?.routeRevision);
+  if (reverseUndoRevision !== null && latest?.routeRevision > reverseUndoRevision) reverseUndoRevision = null;
+  const canReverse = canReverseRoute();
+  const canSeeReverseUndo = navigating && reverseUndoRevision !== null && reverseUndoRevision === latest?.routeRevision;
+  $("reverse-route").disabled = !canReverse;
+  $("route-reverse-feedback").classList.toggle("hidden", !canSeeReverseUndo);
+  $("undo-route-reversal").disabled = !canReverse;
   $("undo").disabled = !navigating || busy || stops.length === 0;
   $("clear").disabled = !navigating || busy || stops.length === 0;
   $("plan").disabled = !navigating || busy || !hasOrigin || stops.length === 0 || stops.length > max;

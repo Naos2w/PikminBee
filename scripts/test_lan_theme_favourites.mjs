@@ -247,6 +247,52 @@ try{
   const keyboardMoved=[moved[1],moved[0],moved[2]];
   await until(async()=>JSON.stringify((await fixtureState()).routeStops)===JSON.stringify(keyboardMoved),"keyboard reorder");
   console.log("Route editing: pointer drag across multiple rows, one commit, stale revision rejection, cancelled clear and accessible keyboard reorder verified.");
+  const reverseApi=expectedRevision=>fetch(url+"/api/points/reverse",{method:"POST",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"ROUTE",expectedRevision})});
+  const reverseEnabled=()=>evaluate("!document.querySelector('#reverse-route').disabled");
+  const reverseUndoVisible=()=>evaluate("!document.querySelector('#route-reverse-feedback').classList.contains('hidden')");
+  await until(reverseEnabled,"reversal action becomes available");
+  const beforeReverse=await fixtureState();
+  await evaluate("document.querySelector('#reverse-route').click();true");
+  await until(reverseUndoVisible,"reversal confirmed and undo available");
+  const reversed=await fixtureState();
+  assert.equal(reversed.routeRevision,beforeReverse.routeRevision+1);
+  assert.deepEqual([reversed.origin,...reversed.routeStops],[beforeReverse.origin,...beforeReverse.routeStops].reverse());
+  assert.deepEqual(reversed.position,beforeReverse.position);
+  assert.equal(reversed.phase,beforeReverse.phase);
+  assert.equal((await reverseApi(beforeReverse.routeRevision)).status,409);
+  await call("Emulation.setDeviceMetricsOverride",{width:320,height:720,deviceScaleFactor:1,mobile:true});
+  await evaluate("const reverseSheet=document.querySelector('#sheet-handle');if(reverseSheet.getAttribute('aria-expanded')==='false')reverseSheet.click();true");
+  await until(()=>evaluate("document.querySelector('#reverse-route').getBoundingClientRect().width>0"),"mobile route sheet open");
+  assert.ok(await evaluate(`(()=>{
+    const reverse=document.querySelector("#reverse-route");
+    const save=document.querySelector("#save-route");
+    const bounds=reverse.getBoundingClientRect();
+    return bounds.width>=48 && bounds.height>=48 && bounds.top===save.getBoundingClientRect().top &&
+      getComputedStyle(reverse.querySelector("span")).display==="none";
+  })()`),"mobile header fits both action icons on one row with undo available");
+  await evaluate("document.querySelector('#undo-route-reversal').click();true");
+  await until(async()=>!(await reverseUndoVisible()) &&
+    (await fixtureState()).routeRevision===beforeReverse.routeRevision+2,"reversal undo committed");
+  const restored=await fixtureState();
+  assert.deepEqual([restored.origin,...restored.routeStops],[beforeReverse.origin,...beforeReverse.routeStops]);
+  await call("Emulation.clearDeviceMetricsOverride");
+  for (const loop of [true,false]) {
+    await until(()=>evaluate("!document.querySelector('#loop').disabled"),"route options enabled");
+    await evaluate(`document.querySelector('#loop').value='${loop}';document.querySelector('#loop').dispatchEvent(new Event('change'));true`);
+    await until(async()=> (await fixtureState()).routeLoop===loop,"loop option updated");
+    if(!loop) break;
+    await until(reverseEnabled,"loop reversal enabled");
+    await evaluate("document.querySelector('#reverse-route').click();true");
+    await until(reverseUndoVisible,"loop reversal confirmed");
+    const loopReversed=await fixtureState();
+    assert.deepEqual(loopReversed.origin,restored.origin);
+    assert.deepEqual(loopReversed.routeStops,restored.routeStops.slice().reverse());
+    await evaluate("document.querySelector('#undo-route-reversal').click();true");
+    await until(async()=>!(await reverseUndoVisible()) &&
+      JSON.stringify((await fixtureState()).routeStops)===JSON.stringify(restored.routeStops),"loop reversal undone");
+  }
+  console.log("Route reversal: endpoints, loop anchor, undo, stale revision rejection and compact action layout verified.");
   const beforePromotion=await fixtureState();
   const originButtonReady=()=>evaluate("!document.querySelector('#promote-first-origin').disabled && document.querySelectorAll('#route-order .stop-grip').length===3");
   await until(originButtonReady,"promote first origin available");
@@ -375,10 +421,20 @@ try{
   };
   const routeLayers=[];
   routeLayers.push(await verifyLayers("active",[origin,a],[]));
+  await until(()=>evaluate("document.querySelector('#reverse-route').disabled"),"reversal locked during active route");
+  assert.equal((await reverseApi((await fixtureState()).routeRevision)).status,409);
   routeLayers.push(await verifyLayers("parked",[],[origin,b]));
   routeLayers.push(await verifyLayers("planning",[],[origin,b]));
+  await until(()=>evaluate("document.querySelector('#reverse-route').disabled"),"reversal locked during planning");
+  assert.equal((await reverseApi((await fixtureState()).routeRevision)).status,409);
   routeLayers.push(await verifyLayers("ready",[origin,b],[]));
   await until(()=>evaluate("document.querySelector('#previewinfo').textContent.includes('1.00 公里') && !document.querySelector('#previewinfo').classList.contains('hidden')"),"new preview summary");
+  await until(reverseEnabled,"prepared route can be reversed");
+  await evaluate("document.querySelector('#reverse-route').click();true");
+  await until(reverseUndoVisible,"ready route reversal accepted");
+  assert.deepEqual((await fixtureState()).previews,{});
+  assert.ok(await evaluate("document.querySelector('#previewinfo').classList.contains('hidden') && document.querySelector('#plan-label').textContent==='規劃路線'"));
+  await verifyLayers("ready",[origin,b],[]);
   await evaluate("document.querySelector('#mode-teleport').click();true");
   await until(async()=>JSON.stringify(await coords())===JSON.stringify({road:[],draft:[]}),"other mode clears layers");
   await evaluate("document.querySelector('#mode-route').click();true");

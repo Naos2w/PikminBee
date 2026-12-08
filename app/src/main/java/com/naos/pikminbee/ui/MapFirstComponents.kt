@@ -139,7 +139,7 @@ fun NaosModeIcon(index: Int, tint: Color, modifier: Modifier = Modifier) {
 
 /** Shared lightweight vector glyphs; only major actions keep a short text label. */
 enum class NaosActionGlyph {
-    PLAN, PLAY, PAUSE, STOP, UNDO, REAL_GPS, VIRTUAL_GPS, FLOWER, SPEED, STEPS, REFRESH, EDIT, DONE, CLOCK, MORE, WIFI, GRIP, DELETE, CLEAR
+    PLAN, PLAY, PAUSE, STOP, UNDO, REVERSE, REAL_GPS, VIRTUAL_GPS, FLOWER, SPEED, STEPS, REFRESH, EDIT, DONE, CLOCK, MORE, WIFI, GRIP, DELETE, CLEAR
 }
 
 @Composable
@@ -190,6 +190,14 @@ fun NaosActionIcon(
                 drawLine(tint, pt(11f, 5f), pt(5f, 11f), pen, StrokeCap.Round)
                 drawLine(tint, pt(5f, 11f), pt(11f, 17f), pen, StrokeCap.Round)
                 drawLine(tint, pt(5f, 11f), pt(17f, 11f), pen, StrokeCap.Round)
+            }
+            NaosActionGlyph.REVERSE -> {
+                drawLine(tint, pt(8f, 19f), pt(8f, 5f), pen, StrokeCap.Round)
+                drawLine(tint, pt(4f, 9f), pt(8f, 5f), pen, StrokeCap.Round)
+                drawLine(tint, pt(8f, 5f), pt(12f, 9f), pen, StrokeCap.Round)
+                drawLine(tint, pt(16f, 5f), pt(16f, 19f), pen, StrokeCap.Round)
+                drawLine(tint, pt(12f, 15f), pt(16f, 19f), pen, StrokeCap.Round)
+                drawLine(tint, pt(16f, 19f), pt(20f, 15f), pen, StrokeCap.Round)
             }
             NaosActionGlyph.VIRTUAL_GPS -> {
                 val marker = Path().apply {

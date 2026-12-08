@@ -381,6 +381,17 @@ class AppPreferences(private val context: Context) {
             true
         }
 
+    fun reverseRouteDraftIfCurrent(expectedRevision: Long): Boolean =
+        synchronized(RouteDraftState) {
+            if (!RouteDraftState.canCommit(expectedRevision)) return@synchronized false
+            val draft = RouteDraftState.snapshot()
+            val reversed = RoutePointDraft.reverse(draft.origin, draft.stops, draft.loop)
+                ?: return@synchronized false
+            persistRouteDraft(reversed.stops, reversed.origin, draft.loop)
+            RouteDraftState.publish(reversed.stops, reversed.origin, draft.loop)
+            true
+        }
+
     fun restoreRouteDraftIfCurrent(previous: RouteDraftSnapshot): Boolean =
         synchronized(RouteDraftState) {
             if (!RouteDraftState.canCommit(previous.revision + 1)) return@synchronized false

@@ -30,6 +30,37 @@ class RoutePointDraftTest {
         assertEquals(listOf(first, second), two.stops)
     }
 
+    @Test fun reversingAnOpenRouteSwapsEndpointsAndIsItsOwnInverse() {
+        val stops = listOf(first, second, replacement)
+        val reversed = RoutePointDraft.reverse(origin, stops, loop = false)!!
+        assertEquals(replacement, reversed.origin)
+        assertEquals(listOf(second, first, origin), reversed.stops)
+        assertEquals(RoutePointDraft.Reversal(origin, stops),
+            RoutePointDraft.reverse(reversed.origin, reversed.stops, loop = false))
+        assertEquals(RoutePointDraft.Reversal(first, listOf(origin)),
+            RoutePointDraft.reverse(origin, listOf(first), loop = false))
+    }
+
+    @Test fun loopKeepsItsAnchorAndUnanchoredDraftKeepsItsUnsetOrigin() {
+        val stops = listOf(first, second, replacement)
+        assertEquals(RoutePointDraft.Reversal(origin, stops.reversed()),
+            RoutePointDraft.reverse(origin, stops, loop = true))
+        assertEquals(RoutePointDraft.Reversal(null, stops.reversed()),
+            RoutePointDraft.reverse(null, stops, loop = false))
+        assertNull(RoutePointDraft.reverse(origin, emptyList(), loop = false))
+        assertNull(RoutePointDraft.reverse(origin, listOf(first), loop = true))
+        assertNull(RoutePointDraft.reverse(null, listOf(first), loop = false))
+    }
+
+    @Test fun reversingAtRouteLimitsPreservesEveryAnchor() {
+        val stops = (1..15).map { Coordinate(25.0 + it * .001, 121.5 + it * .001) }
+        val open = RoutePointDraft.reverse(origin, stops, loop = false)!!
+        assertEquals((listOf(origin) + stops).reversed(), listOf(open.origin) + open.stops)
+        val loopStops = stops.take(14)
+        val loop = RoutePointDraft.reverse(origin, loopStops, loop = true)!!
+        assertEquals(listOf(origin) + loopStops.reversed() + origin, listOf(loop.origin) + loop.stops + loop.origin)
+    }
+
     @Test fun previousStepDiscardsLastDestinationForReselection() {
         val undone = RoutePointDraft.undo(listOf(first, second))
         assertEquals(listOf(first), undone)
