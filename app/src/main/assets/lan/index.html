@@ -89,6 +89,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .coordinate-entry button{display:grid;place-items:center;flex:0 0 48px;padding:0}
 .action-icon{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .action-icon svg,.coordinate-entry svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.route-list-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.route-list-header #pointcount{flex:1;min-width:max-content}
+.route-reverse-feedback{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+body.remote-active[data-device="mobile"] .route-list-header .action-icon span{display:none}
+body.remote-active[data-device="mobile"] .route-list-header .action-icon{width:48px;padding:0}
 .position-note{margin:7px 0 3px;padding:8px 10px;border-radius:10px;background:var(--soft);font-size:12px}
 #real-location-status[data-state=ready]{color:var(--text)}
 #real-location-status[data-state=error]{color:var(--accent)}
@@ -824,7 +829,12 @@ body.remote-active[data-device="mobile"] .map-status-stack .location-details{
   </div>
   <div id="speed-applied" class="muted" role="status" aria-live="polite"></div>
   <details class="advanced-details"><summary>進階：設定預設速度</summary><div class="row"><span id="default-speed" class="muted">目前預設：走路</span><button id="make-speed-default">設為預設速度</button></div></details>
-  <div class="row"><div id="pointcount" class="muted">0 個路點</div><button id="save-route" type="button" aria-label="收藏目前路線" title="收藏目前路線"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg> 收藏</button></div>
+  <div class="route-list-header">
+   <div id="pointcount" class="muted">0 個路點</div>
+   <button id="reverse-route" class="action-icon" type="button" aria-label="反轉方向" title="反轉方向" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19V5M4 9l4-4 4 4M16 5v14m-4-4 4 4 4-4"/></svg><span>反轉方向</span></button>
+   <button id="save-route" class="action-icon" type="button" aria-label="收藏目前路線" title="收藏目前路線"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg><span>收藏</span></button>
+  </div>
+  <div id="route-reverse-feedback" class="route-reverse-feedback hidden"><span class="muted">已反轉順序</span><button id="undo-route-reversal" type="button" aria-label="復原反轉">復原</button></div>
   <ol id="route-order" class="route-order" tabindex="0"
     aria-label="路點順序，可捲動查看全部路點" aria-live="polite"></ol>
   <div class="sub">虛線為路點順序。</div>

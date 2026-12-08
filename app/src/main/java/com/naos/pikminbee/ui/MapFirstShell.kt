@@ -115,6 +115,8 @@ fun MapFirstShell(
     onToggleRouteCameraFollow: () -> Unit = {},
     routePreviewReady: Boolean = false,
     routePreviewStale: Boolean = false,
+    onReverseDraft: (() -> Unit)? = null,
+    restoreDraftLabel: String = "復原載入前的草稿",
     onRestoreDraft: (() -> Unit)? = null,
     routePlanning: Boolean = false,
     routeSnapMetres: Double = 0.0,
@@ -253,6 +255,12 @@ fun MapFirstShell(
                                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                         if (routeExpanded) {
+                            onRestoreDraft?.let { restore ->
+                                TextButton(onClick = restore,
+                                    modifier = Modifier.semantics { contentDescription = restoreDraftLabel }) {
+                                    Text("復原", fontSize = 12.sp)
+                                }
+                            }
                             IconButton(onClick = onSaveDraft, enabled = !routePlanning && !routeActive && routeStopsCount > 0,
                                 modifier = Modifier.semantics { contentDescription = "收藏路線" }) {
                                 NaosModeIcon(3, p.ink)
@@ -262,6 +270,12 @@ fun MapFirstShell(
                                 TextButton(onClick = { menuOpen = true },
                                     modifier = Modifier.semantics { contentDescription = "更多路徑操作" }) { Text("⋯") }
                                 androidx.compose.material3.DropdownMenu(menuOpen, { menuOpen = false }) {
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text("反轉方向") },
+                                        leadingIcon = { NaosActionIcon(NaosActionGlyph.REVERSE, if (onReverseDraft != null) p.ink else p.muted) },
+                                        enabled = onReverseDraft != null,
+                                        onClick = { menuOpen = false; onReverseDraft?.invoke() },
+                                    )
                                     for ((title, action) in listOf(
                                         "操作說明" to { helpOpen = true },
                                         (if (overlayVisible) "隱藏懸浮控制" else "開啟懸浮控制") to onToggleOverlay,
@@ -369,7 +383,7 @@ fun MapFirstShell(
                     }
                 }
                 onRestoreDraft?.let { restore ->
-                    androidx.compose.material3.TextButton(onClick = restore) { Text("復原載入前的草稿") }
+                    androidx.compose.material3.TextButton(onClick = restore) { Text(restoreDraftLabel) }
                 }
                 if (!activeWalking && walkStopped && routeArrivalConfirmed) {
                     Text("路線已完成 · 手機已確認抵達終點", color = Color(BeeActionColors.START_GREEN),
