@@ -14,10 +14,20 @@ object RoutePointDraft {
     data class Update(val stops: List<Coordinate>, val outcome: Outcome, val index: Int = -1)
 
     data class OriginPromotion(val origin: Coordinate, val stops: List<Coordinate>)
+    data class Reversal(val origin: Coordinate?, val stops: List<Coordinate>)
 
     /** Explicit draft-only conversion, never a device-position command. */
     fun promoteFirst(stops: List<Coordinate>): OriginPromotion? =
         stops.firstOrNull()?.let { OriginPromotion(it, stops.drop(1)) }
+
+    fun reverse(origin: Coordinate?, stops: List<Coordinate>, loop: Boolean): Reversal? {
+        val reversed = if (origin != null && !loop && stops.isNotEmpty()) {
+            Reversal(stops.last(), stops.dropLast(1).asReversed() + origin)
+        } else {
+            Reversal(origin, stops.reversed())
+        }
+        return reversed.takeUnless { it.origin == origin && it.stops == stops }
+    }
 
     fun select(
         stops: List<Coordinate>, origin: Coordinate?,

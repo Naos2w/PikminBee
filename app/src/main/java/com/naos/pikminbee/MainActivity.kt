@@ -257,6 +257,7 @@ private fun PikminBeeScreen() {
     var message by remember { mutableStateOf("地圖點一下就能選擇位置") }
     val routeDraft by RouteDraftState.routeSnapshot.collectAsState()
     var replacedDraft by remember { mutableStateOf<com.naos.pikminbee.data.RouteDraftSnapshot?>(null) }
+    var restoreIsReversal by remember { mutableStateOf(false) }
     val roadStops by remember { derivedStateOf { routeDraft.stops } }
     val savedRoutes by SavedRouteState.routes.collectAsState()
     val planning by RouteDraftState.planning.collectAsState()
@@ -513,6 +514,7 @@ private fun PikminBeeScreen() {
         }
         replacedDraft = previous.takeIf { it.stops.isNotEmpty() &&
             (it.stops != route.stops || it.origin != route.origin || it.loop != route.loop) }
+        restoreIsReversal = false
         showFavourites = false
         tab = ToolTab.ROUTE
         message = if (route.mode == WalkMode.FLOWERS) {
@@ -1181,11 +1183,29 @@ private fun PikminBeeScreen() {
                     }
                 },
                 routePreviewReady = routePreviewReady,
+                onReverseDraft = if (!planning && walkPhase !in listOf(WalkPhase.MOVING, WalkPhase.PAUSED) &&
+                    RoutePointDraft.reverse(routeDraft.origin, routeDraft.stops, routeDraft.loop) != null) ({
+                    val previous = routeDraft
+                    val reversed = synchronized(RouteDraftState) {
+                        LocationStatus.phase.value !in listOf(WalkPhase.MOVING, WalkPhase.PAUSED) &&
+                            prefs.reverseRouteDraftIfCurrent(previous.revision)
+                    }
+                    if (reversed) {
+                        replacedDraft = previous
+                        restoreIsReversal = true
+                        message = "已反轉路線方向，請重新規劃"
+                    } else message = "草稿已變更或目前無法編輯，請重新確認"
+                }) else null,
+                restoreDraftLabel = if (restoreIsReversal) "復原反轉" else "復原載入前的草稿",
                 onRestoreDraft = replacedDraft?.takeIf { previous ->
-                    previous.revision + 1 == routeDraft.revision && !activeRouteWalk && !planning
+                    previous.revision + 1 == routeDraft.revision &&
+                        walkPhase !in listOf(WalkPhase.MOVING, WalkPhase.PAUSED) && !planning
                 }?.let { previous -> {
-                    if (LocationStatus.phase.value !in listOf(WalkPhase.MOVING, WalkPhase.PAUSED) &&
-                        prefs.restoreRouteDraftIfCurrent(previous)) message = "已復原原本的路線草稿"
+                    val restored = synchronized(RouteDraftState) {
+                        LocationStatus.phase.value !in listOf(WalkPhase.MOVING, WalkPhase.PAUSED) &&
+                            prefs.restoreRouteDraftIfCurrent(previous)
+                    }
+                    if (restored) message = "已復原原本的路線草稿"
                     else message = "草稿已變更，請確認目前路線"
                     replacedDraft = null
                 } },

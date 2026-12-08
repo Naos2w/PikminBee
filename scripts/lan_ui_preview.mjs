@@ -53,6 +53,19 @@ let state = {
 };
 let syntheticOffline=false, syntheticRenewRequested=false, syntheticRenewApproved=false;
 let syntheticPairApproved=true, syntheticStateDelayMs=0;
+function reversedDraft() {
+  const reversed=state.routeStops.slice().reverse();
+  if(state.origin && !state.routeLoop && reversed.length){
+    const origin=reversed.shift();
+    reversed.push(state.origin);
+    return {origin,routeStops:reversed};
+  }
+  const changed=reversed.some((point,index)=>{
+    const before=state.routeStops[index];
+    return before.lat!==point.lat || before.lon!==point.lon;
+  });
+  return changed?{origin:state.origin,routeStops:reversed}:null;
+}
 let previewRoutes=[];
 let previewPlaces=[{
   id:1,name:"東京車站（合成資料）",position:{lat:35.681236,lon:139.767125},
@@ -100,7 +113,7 @@ createServer(async (req,res)=>{
       state.realPosition=null;
       state.realGpsState=state.realLocationSharingApproved?'unavailable':'locked';
     }
-    send(res,state);return;
+    send(res,{...state,canReverseRoute:!!reversedDraft()});return;
   }
   // Loopback-only session fixtures. No actual phone session or credentials.
   if(req.method==='POST'&&url==='/api/preview/session'){
@@ -306,6 +319,19 @@ createServer(async (req,res)=>{
     }
     state.origin={lat:data.lat,lon:data.lon};state.routeRevision++;state.previews={};
     send(res,{message:'本機合成路線起點已更新；沒有操控手機'},202);return;
+  }
+  if(req.method==='POST'&&url==='/api/points/reverse'){
+    const request=await readBody(req);
+    if(request.mode!=='ROUTE'||!Number.isSafeInteger(request.expectedRevision)){
+      send(res,{error:'請指定一般路線及草稿版本'},400);return;
+    }
+    const reversed=reversedDraft();
+    if(state.planning||['MOVING','PAUSED'].includes(state.phase)||
+        request.expectedRevision!==state.routeRevision||!reversed){
+      send(res,{error:'路線已變更或目前不可編輯'},409);return;
+    }
+    state={...state,...reversed,routeRevision:state.routeRevision+1,previews:{}};
+    send(res,{message:'已反轉路線方向，請重新規劃'},202);return;
   }
   if(req.method==='POST'&&['/api/points/add','/api/points/reorder','/api/points/remove','/api/points/replace','/api/points/clear','/api/points/undo','/api/points/promote-origin'].includes(url)){
     let body='';

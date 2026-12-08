@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import com.naos.pikminbee.ui.BeePermissions
 import com.naos.pikminbee.data.PreparedRouteState
 import com.naos.pikminbee.data.RouteDraftState
+import com.naos.pikminbee.domain.RoutePointDraft
 import com.naos.pikminbee.data.RoutePlanningNotice
 import com.naos.pikminbee.domain.PreparedWalkingRoute
 import com.naos.pikminbee.domain.WalkingGeometry
@@ -399,6 +400,24 @@ class LanController(private val context: Context) {
                     invalidate(WalkMode.ROUTE)
                 }
                 accepted("已將第一點設為起點；其餘路點重新編號，請重新規劃。尚未移動 GPS")
+            }
+            "/api/points/reverse" -> {
+                val json = parse(req.body) ?: return error(400, "JSON 無效")
+                val expected = when (val revision = json.opt("expectedRevision")) {
+                    is Int -> revision.toLong()
+                    is Long -> revision
+                    else -> -1L
+                }
+                if (json.optString("mode") != "ROUTE" || expected < 0)
+                    return error(400, "請指定一般路線及草稿版本")
+                synchronized(RouteDraftState) {
+                    if (walking() || starting.get() || RouteDraftState.planning.value)
+                        return error(409, "路線規劃或行走中，不能反轉方向")
+                    if (!prefs.reverseRouteDraftIfCurrent(expected))
+                        return error(409, "路線已變更或目前沒有可反轉的路點，請重新確認")
+                    invalidate(WalkMode.ROUTE)
+                }
+                accepted("已反轉路線方向，請重新規劃")
             }
             "/api/points/add", "/api/points/reorder", "/api/points/remove", "/api/points/replace",
             "/api/points/undo", "/api/points/clear" -> {
@@ -1003,6 +1022,7 @@ class LanController(private val context: Context) {
             .put("planningNotice", RouteDraftState.planningNotice.value.text)
             .put("planningError", RouteDraftState.planningNotice.value.error)
             .put("routeLoop", draft.loop)
+            .put("canReverseRoute", RoutePointDraft.reverse(draft.origin, draft.stops, draft.loop) != null)
             .put("mockPermissionReady", mockPermissionReady())
             .put("progress", JSONObject()
                 .put("activeLeg", progress.activeLegLabel)
