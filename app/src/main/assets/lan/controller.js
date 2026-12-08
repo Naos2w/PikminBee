@@ -294,10 +294,26 @@ function showCoordinate(point) {
   chosen = point;
   updateMapPickAction();
   $("coordinate").value = point.lat.toFixed(6) + ", " + point.lon.toFixed(6);
+  updateClearCoordinate();
   $("selected").textContent = "地圖選取草稿（不會自動瞬移） · " +
     point.lat.toFixed(6) + ", " + point.lon.toFixed(6);
   updateExternalMapLink(point);
 }
+function updateClearCoordinate() {
+  $("clear-coordinate").disabled = !chosen && !$("coordinate").value;
+}
+$("coordinate").addEventListener("input", updateClearCoordinate);
+$("clear-coordinate").addEventListener("click", () => {
+  chosen = null;
+  routeMapPick = null;
+  $("coordinate").value = "";
+  $("selected").textContent = "尚未選取位置 · 點地圖或輸入座標";
+  $("coordinate").focus();
+  updateClearCoordinate();
+  updateMapPickAction();
+  updateExternalMapLink();
+  renderMap();
+});
 function updateExternalMapLink(point = chosen || latest?.position || initialCenter) {
   const lat = Math.max(-85, Math.min(85, Number.isFinite(point?.lat) ? point.lat : initialCenter.lat));
   const lon = Math.max(-180, Math.min(180, Number.isFinite(point?.lon) ? point.lon : initialCenter.lon));

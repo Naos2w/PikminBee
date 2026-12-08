@@ -336,6 +336,29 @@ try{
   await evaluate("document.querySelector('#saved-search').value='';document.querySelector('#saved-search').dispatchEvent(new Event('input'));true");
   await evaluate("[...document.querySelectorAll('.saved-place-select')].find(b=>b.textContent.includes('東京車站')).click();true");
   await until(()=>evaluate("!document.querySelector('#saved-dialog').open && document.querySelector('#coordinate').value==='35.681236, 139.767125' && document.querySelector('#message').textContent.includes('沒有自動瞬移')"),"favourite selection without teleport");
+  await evaluate("const handle=document.querySelector('#sheet-handle');if(handle.getAttribute('aria-expanded')==='false')handle.click();true");
+  await until(()=>evaluate("document.querySelector('#coordinate').getBoundingClientRect().width>0"),"expanded coordinate entry");
+  const cleared=await evaluate(`(()=>{
+    const field=document.querySelector("#coordinate");
+    const clear=document.querySelector("#clear-coordinate");
+    const bounds=clear.getBoundingClientRect();
+    const fits=bounds.width>=48 && bounds.top===field.getBoundingClientRect().top;
+    const fetchBefore=window.fetch;
+    const mutations=[];
+    window.fetch=(path,options)=>{if(options?.method==="POST")mutations.push(String(path));return fetchBefore(path,options)};
+    try {
+      const available=!clear.disabled;
+      clear.click();
+      const empty=!field.value && clear.disabled && document.activeElement===field;
+      const selectionReset=document.querySelector("#selected").textContent.includes("尚未選取位置");
+      field.value="25.03, 121.56";
+      field.dispatchEvent(new Event("input",{bubbles:true}));
+      const manualEntry=!clear.disabled;
+      clear.click();
+      return {fits,available,empty,selectionReset,manualEntry,mutations};
+    } finally {window.fetch=fetchBefore}
+  })()`);
+  assert.deepEqual(cleared,{fits:true,available:true,empty:true,selectionReset:true,manualEntry:true,mutations:[]});
   await call("Emulation.clearDeviceMetricsOverride");
   await evaluate("document.querySelector('#mode-route').click();true");
   console.log(JSON.stringify({desktopCards,mobileCards,cardInteractions:"menu, tabs, metadata search, explicit map selection"},null,2));

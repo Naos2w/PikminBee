@@ -2,6 +2,7 @@ package com.naos.pikminbee.ui
 
 import android.widget.ImageView
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,41 +55,48 @@ fun OverlayGuideDialog(onFinished: () -> Unit) {
     val p = LocalNaosVisualState.current.palette
     AlertDialog(
         onDismissRequest = onFinished,
-        title = { Text("懸浮控制教學 · ${page + 1}/3") },
+        title = { Text("懸浮控制教學") },
         text = {
-            AnimatedContent(
-                targetState = page,
-                modifier = Modifier.clipToBounds(),
-                transitionSpec = {
-                    val direction = if (targetState > initialState) 1 else -1
-                    slideInHorizontally(tween(NaosDesignSystem.FAST_MS)) { direction * it } togetherWith
-                        slideOutHorizontally(tween(NaosDesignSystem.FAST_MS)) { -direction * it }
-                },
-                label = "guidePage",
-            ) { shownPage ->
-                Column(Modifier.fillMaxWidth().height(bodyHeight).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                    Text(title[shownPage])
-                    Text(description[shownPage], fontSize = 13.sp)
-                    icons[shownPage].forEach { (glyph, label) ->
+            Box(Modifier.fillMaxWidth().height(bodyHeight).clipToBounds()) {
+                AnimatedContent(
+                    targetState = page,
+                    modifier = Modifier.matchParentSize(),
+                    transitionSpec = {
+                        val direction = if (targetState > initialState) 1 else -1
+                        (slideInHorizontally(tween(NaosDesignSystem.FAST_MS)) { direction * it } togetherWith
+                            slideOutHorizontally(tween(NaosDesignSystem.FAST_MS)) { -direction * it })
+                            .using(null)
+                    },
+                    label = "guidePage",
+                ) { shownPage ->
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(13.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth()) {
-                            AndroidView(
-                                factory = { context ->
-                                    ImageView(context).apply {
-                                        importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                                    }
-                                },
-                                update = { view -> view.setImageDrawable(NaosOverlayActionIcon(glyph,
-                                    p.ink.toArgb(), (24 * view.resources.displayMetrics.density).toInt())) },
-                                modifier = Modifier.size(30.dp),
-                            )
-                            Text(label, fontSize = 14.sp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(title[shownPage], modifier = Modifier.weight(1f))
+                            Text("${shownPage + 1}/${title.size}", fontSize = 12.sp, color = p.muted)
                         }
+                        Text(description[shownPage], fontSize = 13.sp)
+                        icons[shownPage].forEach { (glyph, label) ->
+                            Row(verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxWidth()) {
+                                AndroidView(
+                                    factory = { context ->
+                                        ImageView(context).apply {
+                                            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                                        }
+                                    },
+                                    update = { view -> view.setImageDrawable(NaosOverlayActionIcon(glyph,
+                                        p.ink.toArgb(), (24 * view.resources.displayMetrics.density).toInt())) },
+                                    modifier = Modifier.size(30.dp),
+                                )
+                                Text(label, fontSize = 14.sp)
+                            }
+                        }
+                        if (shownPage == 0) Text("拖曳小蜜蜂可移動位置，長按圖示可查看名稱。",
+                            fontSize = 12.sp, color = p.muted)
                     }
-                    if (shownPage == 0) Text("拖曳小蜜蜂可移動位置，長按圖示可查看名稱。",
-                        fontSize = 12.sp, color = p.muted)
                 }
             }
         },

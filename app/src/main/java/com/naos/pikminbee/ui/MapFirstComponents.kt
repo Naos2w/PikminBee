@@ -160,10 +160,14 @@ fun NaosActionIcon(
         val pen = 1.9f * scale
         when (glyph) {
             NaosActionGlyph.PLAN -> {
-                drawLine(tint, pt(5f, 6f), pt(5f, 17f), pen, StrokeCap.Round)
-                drawLine(tint, pt(5f, 17f), pt(19f, 17f), pen, StrokeCap.Round)
                 drawCircle(tint, 2.5f * scale, pt(5f, 5f), style = Stroke(pen))
                 drawCircle(tint, 2.5f * scale, pt(19f, 19f), style = Stroke(pen))
+                val route = Path().apply {
+                    moveTo(5f * scale, 8.5f * scale)
+                    lineTo(5f * scale, 19f * scale)
+                    lineTo(15.5f * scale, 19f * scale)
+                }
+                drawPath(route, tint, style = Stroke(pen, cap = StrokeCap.Round))
             }
             NaosActionGlyph.PLAY -> {
                 val triangle = Path().apply {
@@ -481,8 +485,7 @@ fun CoordinateTopBar(
                         modifier = Modifier.matchParentSize()
                             .semantics { contentDescription = "瞬移到所選座標" },
                     ) {
-                        Text(if (validDestination) "瞬移" else "↗", fontSize = if (validDestination) 14.sp else 24.sp, fontWeight = FontWeight.SemiBold,
-                            color = if (validDestination) palette.onAccent else palette.muted)
+                        NaosModeIcon(0, if (validDestination) palette.onAccent else palette.muted)
                     }
                 }
             }
