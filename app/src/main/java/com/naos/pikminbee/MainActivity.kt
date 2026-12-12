@@ -1123,6 +1123,7 @@ private fun PikminBeeScreen() {
                 modeIndex = tab.ordinal,
                 modeTitle = tab.label,
                 routeHint = routeHint,
+                locationWarning = mockStatus.takeIf { it == LocationStatus.WRITE_FAILED },
                 message = if (tab == ToolTab.ROUTE) when {
                     planning -> "正在規劃可步行道路…"
                     planningNotice.error -> planningNotice.text
@@ -1336,18 +1337,8 @@ private fun PikminBeeScreen() {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = {
-                                            val coordinate = selected
-                                            when {
-                                                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
-                                                    != PackageManager.PERMISSION_GRANTED -> requestLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                                                else -> {
-                                                    selected = coordinate
-                                                    runCatching {
-                                                        ContextCompat.startForegroundService(
-                                                            context, MockLocationService.teleportIntent(context, coordinate))
-                                                    }.onFailure { message = "啟動失敗：${it.message}" }
-                                                }
-                                            }
+                                            closeDetailsRequest++
+                                            teleportTo(selected)
                                         },
                                         modifier = Modifier.weight(1f).height(52.dp),
                                         colors = ButtonDefaults.buttonColors(
