@@ -81,6 +81,7 @@ import com.naos.pikminbee.data.PlaceLookup
 import com.naos.pikminbee.data.PlaceSuggestion
 import com.naos.pikminbee.data.PlaceSuggestionPolicy
 import com.naos.pikminbee.data.SavedPlaceMetadataPolicy
+import com.naos.pikminbee.data.SavedPlaceListPolicy
 import com.naos.pikminbee.flower.FlowerCatalogStore
 import com.naos.pikminbee.flower.FlowerJsonCodec
 import com.naos.pikminbee.data.MapAppearance
@@ -95,6 +96,7 @@ import com.naos.pikminbee.domain.WalkSpeedProfile
 import com.naos.pikminbee.domain.MockGpsJitterLevel
 import com.naos.pikminbee.data.SavedRouteState
 import com.naos.pikminbee.data.SavedRoute
+import com.naos.pikminbee.data.SavedRouteListPolicy
 import com.naos.pikminbee.gpx.GpxCodec
 import com.naos.pikminbee.gpx.GpxImport
 import com.naos.pikminbee.domain.Coordinate
@@ -249,6 +251,8 @@ private fun PikminBeeScreen() {
     }
     var places by remember { mutableStateOf(prefs.places()) }
     var showFavourites by rememberSaveable { mutableStateOf(false) }
+    var favouritePlaceSort by rememberSaveable { mutableStateOf(SavedPlaceListPolicy.Sort.NEWEST) }
+    var favouriteRouteSort by rememberSaveable { mutableStateOf(SavedRouteListPolicy.Sort.EXISTING) }
     var backfillingPlaces by remember { mutableStateOf(false) }
     var backfillResult by remember { mutableStateOf("") }
     var lastBatchPlaceId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -1119,6 +1123,7 @@ private fun PikminBeeScreen() {
                 modeIndex = tab.ordinal,
                 modeTitle = tab.label,
                 routeHint = routeHint,
+                locationWarning = mockStatus.takeIf { it == LocationStatus.WRITE_FAILED },
                 message = if (tab == ToolTab.ROUTE) when {
                     planning -> "正在規劃可步行道路…"
                     planningNotice.error -> planningNotice.text
@@ -1332,18 +1337,8 @@ private fun PikminBeeScreen() {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = {
-                                            val coordinate = selected
-                                            when {
-                                                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
-                                                    != PackageManager.PERMISSION_GRANTED -> requestLocation.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                                                else -> {
-                                                    selected = coordinate
-                                                    runCatching {
-                                                        ContextCompat.startForegroundService(
-                                                            context, MockLocationService.teleportIntent(context, coordinate))
-                                                    }.onFailure { message = "啟動失敗：${it.message}" }
-                                                }
-                                            }
+                                            closeDetailsRequest++
+                                            teleportTo(selected)
                                         },
                                         modifier = Modifier.weight(1f).height(52.dp),
                                         colors = ButtonDefaults.buttonColors(
@@ -1558,7 +1553,11 @@ private fun PikminBeeScreen() {
                 FavouritesPanel(
                     onExportLegacy = { exportFlowers.launch("PikminBee-legacy-flowers.geojson") },
                     places = places,
-                    routeCount = savedRoutes.size,
+                    routes = savedRoutes,
+                    placeSort = favouritePlaceSort,
+                    onPlaceSort = { favouritePlaceSort = it },
+                    routeSort = favouriteRouteSort,
+                    onRouteSort = { favouriteRouteSort = it },
                     foreground = foreground,
                     muted = muted,
                     savingPlace = savingPlace,
@@ -1622,13 +1621,11 @@ private fun PikminBeeScreen() {
                             }
                         }
                     },
-                    routeContent = { query ->
+                    routeContent = { displayedRoutes, searching ->
                         RouteLibraryPanel(
-                            feedback = routeLibraryFeedback, searching = query.isNotBlank(),
+                            feedback = routeLibraryFeedback, searching = searching,
                             needsWaypoint = roadStops.isEmpty(),
-                            routes = savedRoutes.filter {
-                                query.isBlank() || it.name.contains(query, ignoreCase = true)
-                            },
+                            routes = displayedRoutes,
                             foreground = foreground, muted = muted,
                             onRename = ::renameRoute,
                             onLoad = { route -> loadRoute(route.id) },

@@ -62,6 +62,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /** UI, future overlay and LAN controller must all observe this single GPS state. */
 object LocationStatus {
+    const val WRITE_FAILED = "模擬定位中斷，已停止"
+
     val display = MutableStateFlow("真實定位")
     val selected = MutableStateFlow<Coordinate?>(null)
     val phase = MutableStateFlow(WalkPhase.IDLE)
@@ -917,9 +919,12 @@ class MockLocationService : Service() {
                 speed = if (phase == WalkPhase.MOVING) speedMetersPerSecond.toFloat() else 0f
             })
         } catch (e: Exception) {
-            LocationStatus.display.value = "模擬定位中斷，已停止"
-            releaseMock(clearCheckpoint = false,
-                arrivalChange = RouteLifecycleChange.PROVIDER_FAILURE)
+            Log.w("PikminBee", "Mock GPS write failed (${e.javaClass.simpleName})")
+            releaseMock(
+                clearCheckpoint = false,
+                arrivalChange = RouteLifecycleChange.PROVIDER_FAILURE,
+                displayAfterRelease = LocationStatus.WRITE_FAILED,
+            )
             stopSelf()
         }
     }
@@ -1023,6 +1028,7 @@ class MockLocationService : Service() {
         clearCheckpoint: Boolean = true,
         keepOverlay: Boolean = false,
         arrivalChange: RouteLifecycleChange = RouteLifecycleChange.RESTORE_REAL_GPS,
+        displayAfterRelease: String = "真實定位",
     ) {
         clearOldArrivalNotification(arrivalChange)
         // A historical Android notification may survive service reclaim, but
@@ -1066,7 +1072,7 @@ class MockLocationService : Service() {
         LocationStatus.geometry.value = emptyList()
         LocationStatus.phase.value = WalkPhase.IDLE
         LocationStatus.mode.value = null
-        LocationStatus.display.value = "真實定位"
+        LocationStatus.display.value = displayAfterRelease
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -1088,8 +1094,12 @@ class MockLocationService : Service() {
         // System reclaim must not dismiss a valid route-complete alert that
         // the user has not seen yet; explicit restore/stop already dismissed it.
         // Only explicit ACTION_STOP may delete a useful position checkpoint.
-        releaseMock(clearCheckpoint = false,
-            arrivalChange = RouteLifecycleChange.SYSTEM_SERVICE_STOP)
+        releaseMock(
+            clearCheckpoint = false,
+            arrivalChange = RouteLifecycleChange.SYSTEM_SERVICE_STOP,
+            displayAfterRelease = if (LocationStatus.display.value == LocationStatus.WRITE_FAILED)
+                LocationStatus.WRITE_FAILED else "真實定位",
+        )
         serviceScope.cancel()
         super.onDestroy()
     }

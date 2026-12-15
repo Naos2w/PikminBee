@@ -18,7 +18,7 @@ internal object SavedPlaceListPolicy {
         return when (sort) {
             Sort.NEWEST -> matches.sortedByDescending { it.createdAtMillis }
             Sort.OLDEST -> matches.sortedBy { it.createdAtMillis }
-            Sort.NAME -> matches.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+            Sort.NAME -> matches.sortedBy { it.name.lowercase(Locale.ROOT) }
         }
     }
 

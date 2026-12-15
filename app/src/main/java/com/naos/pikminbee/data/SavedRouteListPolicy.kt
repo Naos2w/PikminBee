@@ -1,5 +1,7 @@
 package com.naos.pikminbee.data
 
+import java.util.Locale
+
 /** Read-only collection presentation; does not load, edit or execute any route. */
 internal object SavedRouteListPolicy {
     enum class Sort { EXISTING, NEWEST, OLDEST, NAME }
@@ -18,7 +20,7 @@ internal object SavedRouteListPolicy {
             Sort.EXISTING -> matches.toList()
             Sort.NEWEST -> matches.sortedByDescending { it.createdAtMillis }
             Sort.OLDEST -> matches.sortedBy { it.createdAtMillis }
-            Sort.NAME -> matches.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+            Sort.NAME -> matches.sortedBy { it.name.lowercase(Locale.ROOT) }
         }
     }
 }

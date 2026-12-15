@@ -206,7 +206,8 @@ createServer(async (req,res)=>{
       state.routeLoop=data.loop===true;state.routeRevision++;state.previews={};
     } else if(url==='/api/saved/route/add'){
       if(data.expectedRevision!==state.routeRevision||state.planning||!state.routeStops.length){send(res,{error:'stale draft'},409);return;}
-      previewRoutes.push({id:'synthetic-'+Date.now(),name:data.name,mode:'ROUTE',origin:state.origin,loop:state.routeLoop,stops:state.routeStops.slice()});
+      const createdAtMillis=Date.now();
+      previewRoutes.push({id:'synthetic-'+createdAtMillis,createdAtMillis,name:data.name,mode:'ROUTE',origin:state.origin,loop:state.routeLoop,stops:state.routeStops.slice()});
     } else {
       const route=previewRoutes.find(x=>x.id===data.id);
       if(!route){send(res,{error:'not found'},404);return;}
