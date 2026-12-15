@@ -1837,13 +1837,37 @@ function refreshSavedClocks() {
   });
 }
 let savedTab="places";
+const savedSorts={places:"newest",routes:"existing"};
+const savedSortMenu=$("saved-sort");
+const savedSortTrigger=savedSortMenu.querySelector("summary");
+const savedSortPopup=savedSortMenu.querySelector(".saved-sort-options");
+const savedSortOptions=[...savedSortMenu.querySelectorAll("button[data-sort]")];
+function positionSavedSort() {
+  if(!savedSortMenu.open) return;
+  const gap=5, viewportPadding=8;
+  const trigger=savedSortTrigger.getBoundingClientRect();
+  const viewportHeight=document.documentElement.clientHeight;
+  const below=viewportHeight-trigger.bottom-gap-viewportPadding;
+  const above=trigger.top-gap-viewportPadding;
+  const height=Math.min(savedSortPopup.scrollHeight+2,viewportHeight-2*viewportPadding);
+  const preferredTop=below<height && above>below ? trigger.top-gap-height : trigger.bottom+gap;
+  const top=Math.max(viewportPadding,Math.min(preferredTop,viewportHeight-viewportPadding-height));
+  savedSortPopup.style.right=document.documentElement.clientWidth-trigger.right+"px";
+  savedSortPopup.style.top=top+"px";
+  savedSortPopup.style.maxHeight=height+"px";
+}
 function selectSavedTab(tab) {
   savedTab=tab==="routes"?"routes":"places";
+  savedSortMenu.open=false;
   const addLabel=savedTab==="routes"?"收藏目前路線":"收藏目前模擬位置";
   $("saved-add-button").title=addLabel;
   $("saved-add-button").setAttribute("aria-label",addLabel);
   $("saved-list").scrollTop=0;
   renderSaved();
+}
+function compareSavedNames(first,second) {
+  const a=(first.name||"").toLowerCase(), b=(second.name||"").toLowerCase();
+  return a<b ? -1 : a>b ? 1 : 0;
 }
 function savedAction(text,handler) {
   const button=document.createElement("button");button.type="button";
@@ -1873,14 +1897,22 @@ function renderSaved() {
   const query = $("saved-search").value.trim().toLocaleLowerCase();
   const places = (savedRecords?.places || []).filter(item =>
     [item.name,item.countryName,item.city,item.countryCode]
-      .some(value=>String(value||"").toLocaleLowerCase().includes(query)))
-      .sort((a,b)=>(b.createdAtMillis||0)-(a.createdAtMillis||0));
+      .some(value=>String(value||"").toLocaleLowerCase().includes(query)));
   const routes = (savedRecords?.routes||[]).filter(item=>
     String(item.name||"").toLocaleLowerCase().includes(query));
   $("saved-tab-places").textContent="地點（"+places.length+"）";
   $("saved-tab-routes").textContent="路線（"+routes.length+"）";
-  for(const tab of ["places","routes"])
+  for(const [tab,items] of [["places",places],["routes",routes]]) {
+    const sort=savedSorts[tab];
+    if(sort==="newest") items.sort((a,b)=>(b.createdAtMillis||0)-(a.createdAtMillis||0));
+    if(sort==="name") items.sort(compareSavedNames);
     $("saved-tab-"+tab).setAttribute("aria-pressed",String(savedTab===tab));
+  }
+  for(const option of savedSortOptions) {
+    const sort=option.dataset.sort;
+    option.classList.toggle("hidden",sort==="existing"&&savedTab==="places");
+    option.setAttribute("aria-pressed",String(sort===savedSorts[savedTab]));
+  }
   if (!savedRecords) {list.textContent="正在讀取收藏…";return;}
   if(savedTab==="places") {
     for (const place of places) {
@@ -2152,6 +2184,25 @@ $("close-saved").addEventListener("click",()=>$("saved-dialog").close());
 $("saved-search").addEventListener("input",renderSaved);
 $("saved-tab-places").addEventListener("click",()=>selectSavedTab("places"));
 $("saved-tab-routes").addEventListener("click",()=>selectSavedTab("routes"));
+savedSortMenu.addEventListener("toggle",positionSavedSort);
+window.addEventListener("resize",positionSavedSort);
+$("saved-dialog").addEventListener("close",()=>{savedSortMenu.open=false;});
+for(const option of savedSortOptions) option.addEventListener("click",()=>{
+  savedSorts[savedTab]=option.dataset.sort;
+  savedSortMenu.open=false;
+  $("saved-list").scrollTop=0;
+  renderSaved();
+  savedSortTrigger.focus();
+});
+$("saved-dialog").addEventListener("pointerdown",event=>{
+  if(!savedSortMenu.contains(event.target)) savedSortMenu.open=false;
+});
+$("saved-dialog").addEventListener("cancel",event=>{
+  if(!savedSortMenu.open) return;
+  event.preventDefault();
+  savedSortMenu.open=false;
+  savedSortTrigger.focus();
+});
 $("saved-help-toggle").addEventListener("click",()=>{
   const open=$("saved-help").classList.toggle("hidden")===false;
   $("saved-help-toggle").setAttribute("aria-expanded",String(open));

@@ -287,6 +287,20 @@ body.remote-active[data-mode="settings"]:not([data-device="mobile"]) #control-pa
 .saved-details summary{cursor:pointer;padding:6px 0}
 .saved-details small{display:block;margin:2px 0}
 #saved-search{min-height:44px}
+.saved-search-row{display:flex;align-items:center;gap:8px}
+.saved-search-row #saved-search{flex:1;min-width:0}
+.saved-sort{flex:none}
+.saved-sort summary{display:flex;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--text);cursor:pointer;list-style:none}
+.saved-sort summary::-webkit-details-marker{display:none}
+.saved-sort[open] summary,.saved-sort summary:hover{background:var(--accent-soft)}
+.saved-sort-options{position:fixed;z-index:2;min-width:132px;padding:4px;border:1px solid var(--rim);border-radius:12px;background:var(--surface);box-shadow:var(--shadow);overflow-y:auto;overscroll-behavior:contain}
+.saved-sort-options button{display:flex;width:100%;min-height:44px;justify-content:space-between;align-items:center;gap:8px;text-align:left;border-color:transparent;background:transparent;white-space:nowrap}
+.saved-sort-options button[aria-pressed="true"]{color:var(--accent)}
+.saved-sort-options button[aria-pressed="true"]::after{content:"✓" / ""}
+@media(max-width:480px){
+ .saved-sort summary{width:44px;padding:0}
+ .saved-sort-label{display:none}
+}
 @media(max-width:1060px){
  .layout{grid-template-columns:1fr}
  #map{height:clamp(380px,52svh,630px)}
@@ -897,7 +911,17 @@ body.remote-active[data-device="mobile"] .map-status-stack .location-details{
    <button type="button" id="saved-cancel">取消</button></div>
  </div>
  <p class="muted" id="saved-enrich-status" role="status" aria-live="polite"></p>
- <input id="saved-search" autocomplete="off" aria-label="搜尋地點、國家、城市或路線" placeholder="搜尋收藏">
+ <div class="saved-search-row">
+  <input id="saved-search" autocomplete="off" aria-label="搜尋地點、國家、城市或路線" placeholder="搜尋收藏">
+  <details class="saved-sort" id="saved-sort">
+   <summary class="action-icon" aria-label="排序" title="排序"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h10M3 11h8M3 16h5M18 5v14m-4-4 4 4 4-4"/></svg><span class="saved-sort-label">排序</span></summary>
+   <div class="saved-sort-options" role="group" aria-label="收藏排序方式">
+    <button type="button" data-sort="existing" class="hidden" aria-pressed="false">原本順序</button>
+    <button type="button" data-sort="newest" aria-pressed="true">最近新增</button>
+    <button type="button" data-sort="name" aria-pressed="false">名稱</button>
+   </div>
+  </details>
+ </div>
  <div class="saved-tabs" role="group" aria-label="收藏類型">
   <button id="saved-tab-places" type="button" aria-pressed="true">地點</button>
   <button id="saved-tab-routes" type="button" aria-pressed="false">路線</button>

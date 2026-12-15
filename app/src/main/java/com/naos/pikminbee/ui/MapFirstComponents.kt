@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
@@ -139,7 +140,7 @@ fun NaosModeIcon(index: Int, tint: Color, modifier: Modifier = Modifier) {
 
 /** Shared lightweight vector glyphs; only major actions keep a short text label. */
 enum class NaosActionGlyph {
-    PLAN, PLAY, PAUSE, STOP, UNDO, REVERSE, REAL_GPS, VIRTUAL_GPS, FLOWER, SPEED, STEPS, REFRESH, EDIT, DONE, CLOCK, MORE, WIFI, GRIP, DELETE, CLEAR
+    PLAN, PLAY, PAUSE, STOP, UNDO, REVERSE, SORT, REAL_GPS, VIRTUAL_GPS, FLOWER, SPEED, STEPS, REFRESH, EDIT, DONE, CLOCK, MORE, WIFI, GRIP, DELETE, CLEAR
 }
 
 @Composable
@@ -198,6 +199,14 @@ fun NaosActionIcon(
                 drawLine(tint, pt(16f, 5f), pt(16f, 19f), pen, StrokeCap.Round)
                 drawLine(tint, pt(12f, 15f), pt(16f, 19f), pen, StrokeCap.Round)
                 drawLine(tint, pt(16f, 19f), pt(20f, 15f), pen, StrokeCap.Round)
+            }
+            NaosActionGlyph.SORT -> {
+                drawLine(tint, pt(3f, 6f), pt(13f, 6f), pen, StrokeCap.Round)
+                drawLine(tint, pt(3f, 11f), pt(11f, 11f), pen, StrokeCap.Round)
+                drawLine(tint, pt(3f, 16f), pt(8f, 16f), pen, StrokeCap.Round)
+                drawLine(tint, pt(18f, 5f), pt(18f, 19f), pen, StrokeCap.Round)
+                drawLine(tint, pt(14f, 15f), pt(18f, 19f), pen, StrokeCap.Round)
+                drawLine(tint, pt(18f, 19f), pt(22f, 15f), pen, StrokeCap.Round)
             }
             NaosActionGlyph.VIRTUAL_GPS -> {
                 val marker = Path().apply {
@@ -361,6 +370,7 @@ fun CoordinateTopBar(
     dark: Boolean,
     modifier: Modifier = Modifier,
     backdrop: Bitmap? = null,
+    trailingActions: @Composable RowScope.() -> Unit = {},
 ) {
     val palette = NaosDesignSystem.palette(LocalNaosVisualState.current.family, dark)
     var editor by remember { mutableStateOf(CoordinateInputEditorState()) }
@@ -497,6 +507,7 @@ fun CoordinateTopBar(
                     }
                 }
             }
+            trailingActions()
             IconButton(
                 onClick = { dismissEditor(); if (!showingEditor) onFavourites() },
                 modifier = Modifier.size(48.dp).semantics {

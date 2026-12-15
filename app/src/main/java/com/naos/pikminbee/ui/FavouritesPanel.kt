@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,10 +44,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,13 +59,15 @@ import com.naos.pikminbee.data.SavedPlace
 import com.naos.pikminbee.data.SavedPlaceListPolicy
 import com.naos.pikminbee.data.SavedPlaceTimePolicy
 import com.naos.pikminbee.data.SavedPlaceMetadataPolicy
+import com.naos.pikminbee.data.SavedRoute
+import com.naos.pikminbee.data.SavedRouteListPolicy
 import kotlinx.coroutines.delay
 
 /** Compact two-line place cards; selection never starts mock GPS. */
 @Composable
-fun FavouritesPanel(
+internal fun FavouritesPanel(
     places: List<SavedPlace>,
-    routeCount: Int,
+    routes: List<SavedRoute>,
     foreground: Color,
     muted: Color,
     onSelectPlace: (SavedPlace) -> Unit,
@@ -76,7 +83,11 @@ fun FavouritesPanel(
     backfillBusy: Boolean,
     backfillMessage: String,
     onBackfill: (Long?) -> Unit,
-    routeContent: @Composable (String) -> Unit,
+    placeSort: SavedPlaceListPolicy.Sort,
+    onPlaceSort: (SavedPlaceListPolicy.Sort) -> Unit,
+    routeSort: SavedRouteListPolicy.Sort,
+    onRouteSort: (SavedRouteListPolicy.Sort) -> Unit,
+    routeContent: @Composable (List<SavedRoute>, Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val flagCache = remember(context) { SavedPlaceFlagCache<ImageBitmap>() }
@@ -96,146 +107,177 @@ fun FavouritesPanel(
             nowMillis = System.currentTimeMillis()
         }
     }
-    val display = remember(places, search) {
-        SavedPlaceListPolicy.display(places, search)
+    val display = remember(places, search, placeSort) {
+        SavedPlaceListPolicy.display(places, search, placeSort)
+    }
+    val displayedRoutes = remember(routes, search, routeSort) {
+        SavedRouteListPolicy.display(routes, search, routeSort)
     }
     val hasIncomplete = places.any(SavedPlaceMetadataPolicy::incomplete)
-    Column(Modifier.fillMaxWidth().fillMaxHeight(0.76f).padding(horizontal = 17.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("收藏地點與路線", color = foreground, fontWeight = FontWeight.SemiBold,
-                fontSize = 18.sp, modifier = Modifier.weight(1f))
-            IconButton(onClick = if (showingRoutes) onAddRoute else onAddPlace,
-                enabled = if (showingRoutes) canAddRoute else !savingPlace,
-                modifier = Modifier.semantics { contentDescription = if (showingRoutes) "收藏目前路線" else "收藏目前模擬位置" }) {
-                Text(if (!showingRoutes && savingPlace) "…" else "+", fontSize = 25.sp, color = androidx.compose.material3.LocalContentColor.current)
-            }
-            Box {
-                val hasExtraActions = showingRoutes || hasIncomplete
-                IconButton(onClick = { if (hasExtraActions) headerMenuOpen = true else helpOpen = true },
-                    modifier = Modifier.semantics {
-                        contentDescription = if (hasExtraActions) "收藏說明與更多操作" else "收藏操作說明"
-                    }) {
-                    if (hasExtraActions) NaosActionIcon(NaosActionGlyph.MORE, foreground)
-                    else Text("?", fontSize = 21.sp, color = foreground)
+    val controls: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("收藏地點與路線", color = foreground, fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = if (showingRoutes) onAddRoute else onAddPlace,
+                    enabled = if (showingRoutes) canAddRoute else !savingPlace,
+                    modifier = Modifier.semantics { contentDescription = if (showingRoutes) "收藏目前路線" else "收藏目前模擬位置" }) {
+                    Text(if (!showingRoutes && savingPlace) "…" else "+", fontSize = 25.sp, color = androidx.compose.material3.LocalContentColor.current)
                 }
-                DropdownMenu(expanded = headerMenuOpen, onDismissRequest = { headerMenuOpen = false }) {
-                    DropdownMenuItem(text = { Text("收藏操作說明") }, onClick = {
-                        headerMenuOpen = false; helpOpen = true
-                    })
-                    if (showingRoutes) DropdownMenuItem(text = { Text("匯出舊花點資料（GeoJSON）") }, onClick = {
-                        headerMenuOpen = false; onExportLegacy()
-                    })
-                    if (!showingRoutes && hasIncomplete) DropdownMenuItem(
-                        text = { Text("補齊舊收藏資料") }, enabled = !backfillBusy, onClick = {
-                            headerMenuOpen = false; onBackfill(null)
-                        })
-                }
-            }
-        }
-        if (!showingRoutes && (backfillBusy || backfillMessage.isNotBlank())) {
-            Text(if (backfillBusy) "正在補齊收藏資料…" else backfillMessage, color = muted, fontSize = 12.sp)
-        }
-        if (!showingRoutes && placeSaveMessage.isNotBlank()) {
-            Text(placeSaveMessage, color = foreground, fontSize = 13.sp,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (showingRoutes) {
-                OutlinedButton(onClick = { showingRoutes = false }, modifier = Modifier.weight(1f)) {
-                    Text("地點（${display.size}）")
-                }
-                Button(onClick = { showingRoutes = true }, modifier = Modifier.weight(1f)) {
-                    Text("路線（$routeCount）")
-                }
-            } else {
-                Button(onClick = { showingRoutes = false }, modifier = Modifier.weight(1f)) {
-                    Text("地點（${display.size}）")
-                }
-                OutlinedButton(onClick = { showingRoutes = true }, modifier = Modifier.weight(1f)) {
-                    Text("路線（$routeCount）")
-                }
-            }
-        }
-        if ((if (showingRoutes) routeCount > 0 else places.isNotEmpty()) || search.isNotEmpty()) {
-            OutlinedTextField(
-                value = search, onValueChange = { search = it.take(80) },
-                placeholder = { Text("搜尋地名、城市、國家或路線") },
-                label = { Text("搜尋收藏") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (showingRoutes) {
-                item(key = "routes") { routeContent(search.trim()) }
-            } else {
-                if (display.isEmpty()) item(key = "places-empty") {
-                    Text(if (search.isNotEmpty()) "沒有符合搜尋條件的地點" else "尚無收藏地點",
-                        color = muted, fontSize = 13.sp)
-                }
-                items(display, key = { "place-${it.id}" }) { place ->
-                    val flag = remember(flagCache, place.countryCode) {
-                        flagCache.getOrLoad(place.countryCode) { path ->
-                            runCatching {
-                                context.assets.open(path).use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
-                            }.getOrNull()
-                        }
+                Box {
+                    val hasExtraActions = showingRoutes || hasIncomplete
+                    IconButton(onClick = { if (hasExtraActions) headerMenuOpen = true else helpOpen = true },
+                        modifier = Modifier.semantics {
+                            contentDescription = if (hasExtraActions) "收藏說明與更多操作" else "收藏操作說明"
+                        }) {
+                        if (hasExtraActions) NaosActionIcon(NaosActionGlyph.MORE, foreground)
+                        else Text("?", fontSize = 21.sp, color = foreground)
                     }
-                    val local = SavedPlaceTimePolicy.localClock(place.timeZoneId, nowMillis, place.countryCode)
-                    val dateTime = local ?: "—/— —:—"
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(LocalNaosVisualState.current.palette.soft)
-                            .clickable { onSelectPlace(place) }
-                            .padding(start = 11.dp, end = 5.dp, top = 10.dp, bottom = 2.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (flag != null) Image(
-                                bitmap = flag,
-                                contentDescription = place.countryName ?: place.countryCode,
-                                modifier = Modifier.size(width = 28.dp, height = 20.dp),
-                            ) else Text("—", color = muted, fontSize = 12.sp)
-                            Text(place.name, color = foreground, fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f).semantics { contentDescription = place.name })
-                            Row(verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                NaosActionIcon(NaosActionGlyph.CLOCK, muted, Modifier.size(14.dp))
-                                Text(dateTime, color = foreground, fontSize = 12.sp,
-                                    modifier = Modifier.semantics { contentDescription =
-                                        if (local == null) "當地日期時間未知" else "當地日期時間 $dateTime" })
+                    DropdownMenu(expanded = headerMenuOpen, onDismissRequest = { headerMenuOpen = false }) {
+                        DropdownMenuItem(text = { Text("收藏操作說明") }, onClick = {
+                            headerMenuOpen = false; helpOpen = true
+                        })
+                        if (showingRoutes) DropdownMenuItem(text = { Text("匯出舊花點資料（GeoJSON）") }, onClick = {
+                            headerMenuOpen = false; onExportLegacy()
+                        })
+                        if (!showingRoutes && hasIncomplete) DropdownMenuItem(
+                            text = { Text("補齊舊收藏資料") }, enabled = !backfillBusy, onClick = {
+                                headerMenuOpen = false; onBackfill(null)
+                            })
+                    }
+                }
+            }
+            if (!showingRoutes && (backfillBusy || backfillMessage.isNotBlank())) {
+                Text(if (backfillBusy) "正在補齊收藏資料…" else backfillMessage, color = muted, fontSize = 12.sp)
+            }
+            if (!showingRoutes && placeSaveMessage.isNotBlank()) {
+                Text(placeSaveMessage, color = foreground, fontSize = 13.sp,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showingRoutes) {
+                    OutlinedButton(onClick = { showingRoutes = false }, modifier = Modifier.weight(1f)) {
+                        Text("地點（${display.size}）")
+                    }
+                    Button(onClick = { showingRoutes = true }, modifier = Modifier.weight(1f)) {
+                        Text("路線（${displayedRoutes.size}）")
+                    }
+                } else {
+                    Button(onClick = { showingRoutes = false }, modifier = Modifier.weight(1f)) {
+                        Text("地點（${display.size}）")
+                    }
+                    OutlinedButton(onClick = { showingRoutes = true }, modifier = Modifier.weight(1f)) {
+                        Text("路線（${displayedRoutes.size}）")
+                    }
+                }
+            }
+            if ((if (showingRoutes) routes.isNotEmpty() else places.isNotEmpty()) || search.isNotEmpty()) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val showSortLabel = maxWidth >= 420.dp
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = search, onValueChange = { search = it.take(80) },
+                            placeholder = { Text("搜尋地名、城市、國家或路線") },
+                            label = { Text("搜尋收藏") }, singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FavouriteSortButton(
+                            showLabel = showSortLabel,
+                            showingRoutes = showingRoutes,
+                            foreground = foreground,
+                            placeSort = placeSort,
+                            onPlaceSort = onPlaceSort,
+                            routeSort = routeSort,
+                            onRouteSort = onRouteSort,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val portraitHeight = 0.76f
+        val scrollControls = maxHeight * portraitHeight < 320.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        Column(
+            Modifier.fillMaxWidth().fillMaxHeight(if (scrollControls) 1f else portraitHeight)
+                .padding(horizontal = 17.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (!scrollControls) controls()
+            LazyColumn(Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (scrollControls) item(key = "controls") { controls() }
+                if (showingRoutes) {
+                    item(key = "routes") { routeContent(displayedRoutes, search.isNotBlank()) }
+                } else {
+                    if (display.isEmpty()) item(key = "places-empty") {
+                        Text(if (search.isNotEmpty()) "沒有符合搜尋條件的地點" else "尚無收藏地點",
+                            color = muted, fontSize = 13.sp)
+                    }
+                    items(display, key = { "place-${it.id}" }) { place ->
+                        val flag = remember(flagCache, place.countryCode) {
+                            flagCache.getOrLoad(place.countryCode) { path ->
+                                runCatching {
+                                    context.assets.open(path).use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+                                }.getOrNull()
                             }
                         }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(place.coordinate.label(), color = muted, fontSize = 12.sp,
-                                modifier = Modifier.weight(1f))
-                            Box {
-                                IconButton(onClick = { menuId = place.id },
-                                    modifier = Modifier.semantics {
-                                        contentDescription = "${place.name} 的更多操作"
-                                    }) {
-                                    NaosActionIcon(NaosActionGlyph.MORE, muted)
+                        val local = SavedPlaceTimePolicy.localClock(place.timeZoneId, nowMillis, place.countryCode)
+                        val dateTime = local ?: "—/— —:—"
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(LocalNaosVisualState.current.palette.soft)
+                                .clickable { onSelectPlace(place) }
+                                .padding(start = 11.dp, end = 5.dp, top = 10.dp, bottom = 2.dp),
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (flag != null) Image(
+                                    bitmap = flag,
+                                    contentDescription = place.countryName ?: place.countryCode,
+                                    modifier = Modifier.size(width = 28.dp, height = 20.dp),
+                                ) else Text("—", color = muted, fontSize = 12.sp)
+                                Text(place.name, color = foreground, fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).semantics { contentDescription = place.name })
+                                Row(verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    NaosActionIcon(NaosActionGlyph.CLOCK, muted, Modifier.size(14.dp))
+                                    Text(dateTime, color = foreground, fontSize = 12.sp,
+                                        modifier = Modifier.semantics { contentDescription =
+                                            if (local == null) "當地日期時間未知" else "當地日期時間 $dateTime" })
                                 }
-                                DropdownMenu(expanded = menuId == place.id, onDismissRequest = { menuId = null }) {
-                                    DropdownMenuItem(text = { Text("改名") }, onClick = {
-                                        menuId = null; renaming = place; newName = place.name
-                                    })
-                                    DropdownMenuItem(text = { Text("複製座標") }, onClick = {
-                                        menuId = null
-                                        val clipboard = context.getSystemService(ClipboardManager::class.java)
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("PikminBee 座標", place.coordinate.label()))
-                                        Toast.makeText(context, "已複製座標", Toast.LENGTH_SHORT).show()
-                                    })
-                                    if (SavedPlaceMetadataPolicy.incomplete(place)) DropdownMenuItem(
-                                        text = { Text("補齊此地點資料") }, enabled = !backfillBusy, onClick = {
-                                            menuId = null; onBackfill(place.id)
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(place.coordinate.label(), color = muted, fontSize = 12.sp,
+                                    modifier = Modifier.weight(1f))
+                                Box {
+                                    IconButton(onClick = { menuId = place.id },
+                                        modifier = Modifier.semantics {
+                                            contentDescription = "${place.name} 的更多操作"
+                                        }) {
+                                        NaosActionIcon(NaosActionGlyph.MORE, muted)
+                                    }
+                                    DropdownMenu(expanded = menuId == place.id, onDismissRequest = { menuId = null }) {
+                                        DropdownMenuItem(text = { Text("改名") }, onClick = {
+                                            menuId = null; renaming = place; newName = place.name
                                         })
-                                    DropdownMenuItem(text = { Text("刪除", color = Color(0xFFC45A4A)) }, onClick = {
-                                        menuId = null; deleting = place
-                                    })
+                                        DropdownMenuItem(text = { Text("複製座標") }, onClick = {
+                                            menuId = null
+                                            val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                            clipboard.setPrimaryClip(ClipData.newPlainText("PikminBee 座標", place.coordinate.label()))
+                                            Toast.makeText(context, "已複製座標", Toast.LENGTH_SHORT).show()
+                                        })
+                                        if (SavedPlaceMetadataPolicy.incomplete(place)) DropdownMenuItem(
+                                            text = { Text("補齊此地點資料") }, enabled = !backfillBusy, onClick = {
+                                                menuId = null; onBackfill(place.id)
+                                            })
+                                        DropdownMenuItem(text = { Text("刪除", color = Color(0xFFC45A4A)) }, onClick = {
+                                            menuId = null; deleting = place
+                                        })
+                                    }
                                 }
                             }
                         }
@@ -290,5 +332,67 @@ fun FavouritesPanel(
                 TextButton(onClick = { deleting = null }) { Text("取消") }
             },
         )
+    }
+}
+
+@Composable
+private fun FavouriteSortButton(
+    showLabel: Boolean,
+    showingRoutes: Boolean,
+    foreground: Color,
+    placeSort: SavedPlaceListPolicy.Sort,
+    onPlaceSort: (SavedPlaceListPolicy.Sort) -> Unit,
+    routeSort: SavedRouteListPolicy.Sort,
+    onRouteSort: (SavedRouteListPolicy.Sort) -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val options = buildList {
+        if (showingRoutes) {
+            add(Triple("原本順序", routeSort == SavedRouteListPolicy.Sort.EXISTING) {
+                onRouteSort(SavedRouteListPolicy.Sort.EXISTING)
+            })
+            add(Triple("最近新增", routeSort == SavedRouteListPolicy.Sort.NEWEST) {
+                onRouteSort(SavedRouteListPolicy.Sort.NEWEST)
+            })
+            add(Triple("名稱", routeSort == SavedRouteListPolicy.Sort.NAME) {
+                onRouteSort(SavedRouteListPolicy.Sort.NAME)
+            })
+        } else {
+            add(Triple("最近新增", placeSort == SavedPlaceListPolicy.Sort.NEWEST) {
+                onPlaceSort(SavedPlaceListPolicy.Sort.NEWEST)
+            })
+            add(Triple("名稱", placeSort == SavedPlaceListPolicy.Sort.NAME) {
+                onPlaceSort(SavedPlaceListPolicy.Sort.NAME)
+            })
+        }
+    }
+    val buttonModifier = Modifier.semantics {
+        contentDescription = "排序"
+        options.firstOrNull { it.second }?.let { stateDescription = it.first }
+    }
+    Box {
+        if (showLabel) {
+            OutlinedButton(onClick = { menuOpen = true }, modifier = buttonModifier) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NaosActionIcon(NaosActionGlyph.SORT, foreground)
+                    Text("排序")
+                }
+            }
+        } else {
+            OutlinedIconButton(onClick = { menuOpen = true }, modifier = buttonModifier.size(48.dp)) {
+                NaosActionIcon(NaosActionGlyph.SORT, foreground)
+            }
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            options.forEach { (label, active, choose) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    modifier = Modifier.semantics { selected = active },
+                    trailingIcon = { if (active) NaosActionIcon(NaosActionGlyph.DONE, foreground) },
+                    onClick = { menuOpen = false; choose() },
+                )
+            }
+        }
     }
 }
