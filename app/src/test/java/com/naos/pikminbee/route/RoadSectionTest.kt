@@ -23,6 +23,21 @@ class RoadSectionTest {
         }
     }
 
+    @Test fun extendedRoutesKeepEveryAnchorAndStayWithinRequestBudget() = runBlocking {
+        for (count in listOf(26, 51)) {
+            val anchors = (0 until count).map { Coordinate(20.0, 110.0 + it * 0.001) }
+            val starts = mutableListOf<Int>()
+            val result = ValhallaPlanner.planSections(anchors, { true }) { section, offset ->
+                assertTrue(section.size in 2..10)
+                starts.add(offset)
+                ValhallaPlanner.RoadPlan(section, List(section.size) { 0.0 })
+            }
+            assertEquals((0 until count - 1 step 9).toList(), starts)
+            assertEquals(anchors, result.geometry)
+            assertEquals(count, result.snapMetres.size)
+        }
+    }
+
     @Test fun nextSectionStartsAtReachedRoadWhileOriginalSnapRemainsVisible() = runBlocking {
         val reached = Coordinate(points[9].latitude + 0.0005, points[9].longitude)
         val plan = ValhallaPlanner.planSections(points, { true }) { anchors, offset ->
