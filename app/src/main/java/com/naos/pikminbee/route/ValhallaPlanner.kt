@@ -1,6 +1,7 @@
 package com.naos.pikminbee.route
 
 import com.naos.pikminbee.domain.Coordinate
+import com.naos.pikminbee.domain.RoutePointDraft
 import com.naos.pikminbee.domain.WalkingGeometry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +46,8 @@ object ValhallaPlanner {
     suspend fun planDetailed(
         points: List<Coordinate>, isStillWanted: () -> Boolean = { true },
     ): RoadPlan = withContext(Dispatchers.IO) {
-        if (points.size !in 2..16) throw RouteException("請選擇至少兩個、最多十六個路線點")
+        if (points.size !in 2..RoutePointDraft.MAX_ANCHORS)
+            throw RouteException("請選擇至少兩個、最多 ${RoutePointDraft.MAX_ANCHORS} 個路線點")
         if (WalkingGeometry.lengthMeters(points) > 40_000.0) throw RouteException("路線超過 40 公里")
         val key = points.joinToString("|") {
             String.format(Locale.US, "%.6f,%.6f", it.latitude, it.longitude)

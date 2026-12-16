@@ -1,6 +1,7 @@
 package com.naos.pikminbee.lan
 
 import com.naos.pikminbee.domain.Coordinate
+import com.naos.pikminbee.domain.RoutePointDraft
 import com.naos.pikminbee.domain.WalkMode
 import org.junit.Assert.*
 import org.junit.Test
@@ -35,23 +36,24 @@ class LanRouteDraftPolicyTest {
         assertEquals(16, LanRouteDraftPolicy.anchors(WalkMode.FLOWERS, start, points, true).size)
     }
 
-    @Test fun routeModeAllowsFifteenStopsAndRejectsSixteenth() {
-        val points = (1..15).map { Coordinate(25.034 + it * .001, 121.5654) }
+    @Test fun routeModeAllowsFiftyStopsAndRejectsFiftyFirst() {
+        val points = (1..RoutePointDraft.MAX_STOPS).map { Coordinate(25.034 + it * .001, 121.5654) }
         val rejected = LanRouteDraftPolicy.add(WalkMode.ROUTE, points, one, null)
         assertFalse(rejected.accepted)
         assertEquals(points, rejected.stops)
         val added = LanRouteDraftPolicy.add(WalkMode.ROUTE, points.dropLast(1), one, null)
         assertTrue(added.accepted)
-        assertEquals(15, added.stops.size)
-        assertEquals(16, LanRouteDraftPolicy.anchors(WalkMode.ROUTE, start, points, false).size)
+        assertEquals(RoutePointDraft.MAX_STOPS, added.stops.size)
+        assertEquals(RoutePointDraft.MAX_ANCHORS, LanRouteDraftPolicy.anchors(WalkMode.ROUTE, start, points, false).size)
+        assertFalse(LanRouteDraftPolicy.add(WalkMode.ROUTE, points.dropLast(1), one, null, loop = true).accepted)
     }
 
     @Test fun loopLimitsRouteAnchorsBeforeValhallaRequest() {
-        val stops = (1..15).map { Coordinate(25.034 + it * .001, 121.5654) }
+        val stops = (1..RoutePointDraft.MAX_STOPS).map { Coordinate(25.034 + it * .001, 121.5654) }
         assertThrows(IllegalArgumentException::class.java) {
             LanRouteDraftPolicy.anchors(WalkMode.ROUTE, start, stops, true)
         }
-        assertEquals(16, LanRouteDraftPolicy.anchors(
+        assertEquals(RoutePointDraft.MAX_ANCHORS, LanRouteDraftPolicy.anchors(
             WalkMode.ROUTE, start, stops.dropLast(1), true).size)
     }
 

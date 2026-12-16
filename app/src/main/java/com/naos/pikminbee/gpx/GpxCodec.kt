@@ -2,6 +2,7 @@ package com.naos.pikminbee.gpx
 
 import com.naos.pikminbee.data.SavedRoute
 import com.naos.pikminbee.domain.Coordinate
+import com.naos.pikminbee.domain.RoutePointDraft
 import com.naos.pikminbee.domain.WalkMode
 import com.naos.pikminbee.domain.WalkingGeometry
 import org.w3c.dom.Element
@@ -35,7 +36,7 @@ object GpxCodec {
     private const val EXTENSION_NS = "urn:pikminbee:gpx:1"
     const val MAX_BYTES = 2 * 1024 * 1024
     const val MAX_TRACK_POINTS = 5_000
-    const val MAX_ROUTE_STOPS = 15
+    const val MAX_ROUTE_STOPS = RoutePointDraft.MAX_STOPS
 
     class GpxException(message: String) : IllegalArgumentException(message)
 
@@ -103,7 +104,7 @@ object GpxCodec {
                 items = children(route, "rtept")
                 sourceType = "rte"
                 if (items.size > MAX_ROUTE_STOPS) {
-                    throw GpxException("GPX 路線超過 15 個路點；請先精簡路點再匯入")
+                    throw GpxException("GPX 路線超過 $MAX_ROUTE_STOPS 個路點；請先精簡路點再匯入")
                 }
             }
             track != null -> {
@@ -121,7 +122,7 @@ object GpxCodec {
                 source = root
                 items = waypoints
                 sourceType = "wpt"
-                if (items.size > MAX_ROUTE_STOPS) throw GpxException("GPX 地標超過 15 個")
+                if (items.size > MAX_ROUTE_STOPS) throw GpxException("GPX 地標超過 $MAX_ROUTE_STOPS 個")
             }
             else -> throw GpxException("GPX 內沒有可用的路線、軌跡或地點")
         }
@@ -153,7 +154,10 @@ object GpxCodec {
             if (lat == null || lon == null) throw GpxException("收藏起點座標無效")
             Coordinate(lat, lon)
         }
-        return GpxImport(name, mode, stops, points.size, sourceType, origin, metadata?.getAttribute("loop") == "true")
+        val loop = metadata?.getAttribute("loop") == "true"
+        if (stops.size > RoutePointDraft.maxStops(loop))
+            throw GpxException("GPX 循環路線最多 ${RoutePointDraft.MAX_LOOP_STOPS} 個路點")
+        return GpxImport(name, mode, stops, points.size, sourceType, origin, loop)
     }
 
     fun encode(route: SavedRoute): ByteArray {

@@ -1,6 +1,7 @@
 package com.naos.pikminbee.data
 
 import com.naos.pikminbee.domain.Coordinate
+import com.naos.pikminbee.domain.RoutePointDraft
 import com.naos.pikminbee.domain.WalkMode
 import java.util.UUID
 
@@ -15,7 +16,8 @@ data class SavedRoute(
     val loop: Boolean = false,
 ) {
     init {
-        require(stops.size in 1..15) { "路線需包含 1 到 15 個路點" }
+        val maximum = if (mode == WalkMode.FLOWERS) 15 else RoutePointDraft.maxStops(loop)
+        require(stops.size in 1..maximum) { "路線需包含 1 到 $maximum 個路點" }
         require(name.isNotBlank() && name.length <= 60) { "路線名稱長度需為 1 到 60 字" }
         require(id.isNotBlank()) { "路線 ID 不可空白" }
     }

@@ -1,6 +1,7 @@
 package com.naos.pikminbee.data
 
 import com.naos.pikminbee.domain.Coordinate
+import com.naos.pikminbee.domain.RoutePointDraft
 import com.naos.pikminbee.domain.WalkMode
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,7 +32,7 @@ internal object SavedLibrarySnapshotReader {
             requireFields(item, setOf("id", "name", "mode", "points", "createdAt"))
             val points = item.get("points") as? JSONArray
                 ?: throw IllegalArgumentException("Invalid route points")
-            require(points.length() in 1..15)
+            require(points.length() in 1..RoutePointDraft.MAX_STOPS)
             SavedRoute(
                 id = string(item, "id"),
                 name = string(item, "name"),

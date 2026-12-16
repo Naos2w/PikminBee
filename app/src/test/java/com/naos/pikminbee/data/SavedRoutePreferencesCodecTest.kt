@@ -1,6 +1,7 @@
 package com.naos.pikminbee.data
 
 import com.naos.pikminbee.domain.Coordinate
+import com.naos.pikminbee.domain.RoutePointDraft
 import com.naos.pikminbee.domain.WalkMode
 import org.json.JSONArray
 import org.junit.Assert.*
@@ -57,8 +58,8 @@ class SavedRoutePreferencesCodecTest {
             SavedRoutePreferencesCodec.encode(atLimit + route.copy(id = "extra"))).isEmpty())
     }
 
-    @Test fun waypointCountLimitPreservesExistingBoundary() {
-        val atLimit = route.copy(stops = List(15) { Coordinate(0.0, it.toDouble()) })
+    @Test fun extendedWaypointCountLimitPreservesAllStops() {
+        val atLimit = route.copy(stops = List(RoutePointDraft.MAX_STOPS) { Coordinate(0.0, it.toDouble()) })
         assertEquals(listOf(atLimit), SavedRoutePreferencesCodec.decode(SavedRoutePreferencesCodec.encode(listOf(atLimit))))
         val rows = JSONArray(SavedRoutePreferencesCodec.encode(listOf(atLimit)))
         val points = rows.getJSONObject(0).getJSONArray("points")

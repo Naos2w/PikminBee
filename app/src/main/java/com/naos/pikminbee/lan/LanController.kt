@@ -435,7 +435,7 @@ class LanController(private val context: Context) {
                 val result = when {
                     req.path.endsWith("add") -> {
                         val target = coordinate(json) ?: return error(400, "經緯度無效")
-                        LanRouteDraftPolicy.add(mode, current, target, origin())
+                        LanRouteDraftPolicy.add(mode, current, target, origin(), draft.loop)
                     }
                     req.path.endsWith("reorder") -> {
                         if (json.has("from") || json.has("to")) {
@@ -486,7 +486,8 @@ class LanController(private val context: Context) {
                 val nextOrigin = if (req.path == "/api/origin")
                     coordinate(json) ?: return error(400, "起點經緯度無效") else draft.origin
                 val loop = if (req.path == "/api/route/options") json.optBoolean("loop", draft.loop) else draft.loop
-                if (loop && draft.stops.size > 14) return error(409, "循環路線最多 14 個目的地")
+                if (loop && draft.stops.size > RoutePointDraft.MAX_LOOP_STOPS)
+                    return error(409, "循環路線最多 ${RoutePointDraft.MAX_LOOP_STOPS} 個目的地")
                 synchronized(RouteDraftState) {
                     if (!prefs.saveRouteOptionsIfCurrent(json.optLong("expectedRevision", draft.revision), nextOrigin, loop))
                         return error(409, "路線已變更，請重新確認")
@@ -1048,6 +1049,8 @@ class LanController(private val context: Context) {
             .put("defaultSpeedDisplay", WalkSpeedState.preferredProfile.value.display)
             .put("routeRevision", draft.revision)
             .put("routeStops", coordinates(draft.stops))
+            .put("routeMaxStops", RoutePointDraft.MAX_STOPS)
+            .put("routeMaxLoopStops", RoutePointDraft.MAX_LOOP_STOPS)
             .put("geometry", coordinates(path))
             .toString()
     }

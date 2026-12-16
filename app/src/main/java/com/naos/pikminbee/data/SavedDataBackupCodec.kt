@@ -1,6 +1,7 @@
 package com.naos.pikminbee.data
 
 import com.naos.pikminbee.domain.Coordinate
+import com.naos.pikminbee.domain.RoutePointDraft
 import com.naos.pikminbee.domain.WalkMode
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -139,7 +140,7 @@ internal object SavedDataBackupCodec {
                         2 -> WalkMode.FLOWERS
                         else -> throw IllegalArgumentException("Unknown route record type")
                     }
-                    val stops = List(input.readCount(1, 15)) { input.readPoint() }
+                    val stops = List(input.readCount(1, RoutePointDraft.MAX_STOPS)) { input.readPoint() }
                     val created = input.readLong()
                     require(created >= 0)
                     SavedRoute(id, name, mode, stops, created)
