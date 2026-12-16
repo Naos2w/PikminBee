@@ -1,6 +1,7 @@
 package com.naos.pikminbee.data
 
 import com.naos.pikminbee.domain.Coordinate
+import com.naos.pikminbee.domain.RoutePointDraft
 import com.naos.pikminbee.domain.WalkMode
 import org.json.JSONArray
 import org.json.JSONObject
@@ -14,7 +15,7 @@ internal object SavedRoutePreferencesCodec {
             runCatching {
                 val entry = json.getJSONObject(index)
                 val points = entry.getJSONArray("points")
-                require(points.length() in 1..15)
+                require(points.length() in 1..RoutePointDraft.MAX_STOPS)
                 val stops = (0 until points.length()).map { i ->
                     val item = points.getJSONObject(i)
                     Coordinate(item.getDouble("lat"), item.getDouble("lon"))
