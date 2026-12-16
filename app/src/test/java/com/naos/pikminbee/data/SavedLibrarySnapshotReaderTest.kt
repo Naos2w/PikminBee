@@ -48,12 +48,18 @@ class SavedLibrarySnapshotReaderTest {
     @Test fun longerRouteSurvivesPreferencesSnapshotAndBackupRoundTrip() {
         val stops = (1..25).map { Coordinate(20.0 + it * .001, 110.0) }
         val saved = SavedRoute.create("Synthetic", WalkMode.ROUTE, stops, Coordinate(20.0, 110.0))
-        val snapshot = SavedLibrarySnapshotReader.read(null, SavedRoutePreferencesCodec.encode(listOf(saved)))
-        assertEquals(listOf(saved), snapshot.routes)
-        // The existing binary backup format does not store origin/loop; retain
-        // its fail-closed write guard. Preferences and GPX preserve both options.
-        val legacyPortable = snapshot.copy(routes = listOf(saved.copy(origin = null)))
-        assertEquals(legacyPortable, SavedDataBackupCodec.decode(SavedDataBackupCodec.encode(legacyPortable)))
+        val modernJson = SavedRoutePreferencesCodec.encode(listOf(saved))
+        assertEquals(listOf(saved), SavedRoutePreferencesCodec.decode(modernJson))
+        // The strict legacy snapshot/backup format deliberately rejects modern
+        // origin/loop fields rather than silently dropping them.
+        rejects(null, modernJson)
+        val legacyJson = org.json.JSONArray(modernJson).apply {
+            getJSONObject(0).remove("origin")
+            getJSONObject(0).remove("loop")
+        }.toString()
+        val snapshot = SavedLibrarySnapshotReader.read(null, legacyJson)
+        assertEquals(listOf(saved.copy(origin = null)), snapshot.routes)
+        assertEquals(snapshot, SavedDataBackupCodec.decode(SavedDataBackupCodec.encode(snapshot)))
     }
 
     @Test fun retainsHistoricalRouteAsDataOnly() {
