@@ -2,6 +2,7 @@ package com.naos.pikminbee.gpx
 
 import com.naos.pikminbee.data.SavedRoute
 import com.naos.pikminbee.domain.Coordinate
+import com.naos.pikminbee.domain.RoutePointDraft
 import com.naos.pikminbee.domain.WalkMode
 import org.junit.Assert.*
 import org.junit.Test
@@ -54,7 +55,7 @@ class GpxCodecTest {
         val imported = GpxCodec.decode(xml.toByteArray())
         assertEquals(300, imported.originalPoints)
         assertTrue(imported.simplified)
-        assertTrue(imported.stops.size in 2..15)
+        assertTrue(imported.stops.size in 2..GpxCodec.MAX_ROUTE_STOPS)
         assertEquals(points.first(), imported.stops.first())
         assertEquals(points.last(), imported.stops.last())
         assertEquals("trk", imported.sourceType)
@@ -122,12 +123,34 @@ class GpxCodecTest {
     }
 
     @Test fun tooManyRouteStopsAreNotSilentlyTruncated() {
-        val points = (1..16).joinToString("") { i ->
+        val points = (1..(GpxCodec.MAX_ROUTE_STOPS + 1)).joinToString("") { i ->
             "<rtept lat=\"25.${i}\" lon=\"121.${i}\"/>"
         }
         assertThrows(GpxCodec.GpxException::class.java) {
             GpxCodec.decode(gpx("<rte>$points</rte>").toByteArray())
         }
+    }
+
+    @Test fun extendedRouteRoundTripPreservesEveryStopAndSeparateOrigin() {
+        val points = (1..RoutePointDraft.MAX_STOPS).map { i ->
+            Coordinate(20.0 + i * 0.001, 110.0 + i * 0.001)
+        }
+        for (count in listOf(25, RoutePointDraft.MAX_STOPS)) {
+            val saved = SavedRoute.create("Synthetic long route", WalkMode.ROUTE,
+                points.take(count), Coordinate(20.0, 110.0))
+            val imported = GpxCodec.decode(GpxCodec.encode(saved))
+            assertEquals(saved.origin, imported.origin)
+            assertEquals(saved.stops, imported.stops)
+            assertEquals(count, imported.originalPoints)
+            assertFalse(imported.simplified)
+        }
+        val loop = SavedRoute.create("Synthetic loop", WalkMode.ROUTE,
+            points.take(RoutePointDraft.MAX_LOOP_STOPS), Coordinate(20.0, 110.0), loop = true)
+        assertEquals(loop.stops, GpxCodec.decode(GpxCodec.encode(loop)).stops)
+        val invalidLoop = GpxCodec.encode(SavedRoute.create("Synthetic over limit loop",
+            WalkMode.ROUTE, points, Coordinate(20.0, 110.0))).toString(Charsets.UTF_8)
+            .replace("loop=\"false\"", "loop=\"true\"")
+        assertThrows(GpxCodec.GpxException::class.java) { GpxCodec.decode(invalidLoop.toByteArray()) }
     }
 
     @Test fun waypointOnlyGpxIsSupported() {
