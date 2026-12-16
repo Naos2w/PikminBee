@@ -1,5 +1,8 @@
 package com.naos.pikminbee.ui
 
+import com.naos.pikminbee.data.AppPreferences
+import com.naos.pikminbee.data.SavedLibraryBatch
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.BitmapFactory
@@ -24,6 +27,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
@@ -47,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +71,7 @@ import kotlinx.coroutines.delay
 /** Compact two-line place cards; selection never starts mock GPS. */
 @Composable
 internal fun FavouritesPanel(
+    prefs: AppPreferences,
     places: List<SavedPlace>,
     routes: List<SavedRoute>,
     foreground: Color,
@@ -85,6 +91,8 @@ internal fun FavouritesPanel(
     onBackfill: (Long?) -> Unit,
     placeSort: SavedPlaceListPolicy.Sort,
     onPlaceSort: (SavedPlaceListPolicy.Sort) -> Unit,
+    groupByCountry: Boolean,
+    onGroupByCountry: (Boolean) -> Unit,
     routeSort: SavedRouteListPolicy.Sort,
     onRouteSort: (SavedRouteListPolicy.Sort) -> Unit,
     routeContent: @Composable (List<SavedRoute>, Boolean) -> Unit,
@@ -99,6 +107,15 @@ internal fun FavouritesPanel(
     var menuId by remember { mutableStateOf<Long?>(null) }
     var helpOpen by remember { mutableStateOf(false) }
     var headerMenuOpen by remember { mutableStateOf(false) }
+    var manageOpen by remember { mutableStateOf(false) }
+    var managementMessage by remember { mutableStateOf("") }
+    var placeCategory by remember { mutableStateOf<String?>(null) }
+    var routeCategory by remember { mutableStateOf<String?>(null) }
+    val placeCategories = remember(places) { places.mapNotNull(SavedPlace::category).distinct().sorted() }
+    val routeCategories = remember(routes) { routes.mapNotNull(SavedRoute::category).distinct().sorted() }
+    val selectedPlaceCategory = placeCategory?.takeIf(placeCategories::contains)
+    val selectedRouteCategory = routeCategory?.takeIf(routeCategories::contains)
+    val documentActions = savedLibraryDocumentActions(prefs) { managementMessage = it }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -107,11 +124,27 @@ internal fun FavouritesPanel(
             nowMillis = System.currentTimeMillis()
         }
     }
-    val display = remember(places, search, placeSort) {
+    val display = remember(places, search, placeSort, selectedPlaceCategory) {
         SavedPlaceListPolicy.display(places, search, placeSort)
+            .filter { selectedPlaceCategory == null || it.category == selectedPlaceCategory }
     }
-    val displayedRoutes = remember(routes, search, routeSort) {
+    val countryGroups = remember(display, groupByCountry) {
+        if (groupByCountry) SavedPlaceListPolicy.byCountry(display).entries.sortedBy { it.key == null }
+        else emptyList()
+    }
+    val groupedDisplay = remember(display, countryGroups) {
+        if (countryGroups.isEmpty()) display else countryGroups.flatMap { it.value }
+    }
+    val countryHeadings = remember(countryGroups) {
+        countryGroups.associate { (code, group) ->
+            val country = if (code == null) "未知國家或地區"
+                else group.firstNotNullOfOrNull { it.countryName?.trim()?.takeIf(String::isNotEmpty) } ?: code
+            group.first().id to country
+        }
+    }
+    val displayedRoutes = remember(routes, search, routeSort, selectedRouteCategory) {
         SavedRouteListPolicy.display(routes, search, routeSort)
+            .filter { selectedRouteCategory == null || it.category == selectedRouteCategory }
     }
     val hasIncomplete = places.any(SavedPlaceMetadataPolicy::incomplete)
     val controls: @Composable () -> Unit = {
@@ -125,17 +158,26 @@ internal fun FavouritesPanel(
                     Text(if (!showingRoutes && savingPlace) "…" else "+", fontSize = 25.sp, color = androidx.compose.material3.LocalContentColor.current)
                 }
                 Box {
-                    val hasExtraActions = showingRoutes || hasIncomplete
-                    IconButton(onClick = { if (hasExtraActions) headerMenuOpen = true else helpOpen = true },
+                    IconButton(onClick = { headerMenuOpen = true },
                         modifier = Modifier.semantics {
-                            contentDescription = if (hasExtraActions) "收藏說明與更多操作" else "收藏操作說明"
+                            contentDescription = "收藏說明與更多操作"
                         }) {
-                        if (hasExtraActions) NaosActionIcon(NaosActionGlyph.MORE, foreground)
-                        else Text("?", fontSize = 21.sp, color = foreground)
+                        NaosActionIcon(NaosActionGlyph.MORE, foreground)
                     }
                     DropdownMenu(expanded = headerMenuOpen, onDismissRequest = { headerMenuOpen = false }) {
                         DropdownMenuItem(text = { Text("收藏操作說明") }, onClick = {
                             headerMenuOpen = false; helpOpen = true
+                        })
+                        DropdownMenuItem(
+                            text = { Text("批次管理") },
+                            enabled = if (showingRoutes) displayedRoutes.isNotEmpty() else display.isNotEmpty(),
+                            onClick = { headerMenuOpen = false; manageOpen = true },
+                        )
+                        DropdownMenuItem(text = { Text("匯入收藏備份") }, enabled = !documentActions.busy, onClick = {
+                            headerMenuOpen = false; documentActions.chooseBackup()
+                        })
+                        DropdownMenuItem(text = { Text("匯出收藏備份") }, enabled = !documentActions.busy, onClick = {
+                            headerMenuOpen = false; documentActions.exportBackup()
                         })
                         if (showingRoutes) DropdownMenuItem(text = { Text("匯出舊花點資料（GeoJSON）") }, onClick = {
                             headerMenuOpen = false; onExportLegacy()
@@ -146,6 +188,11 @@ internal fun FavouritesPanel(
                             })
                     }
                 }
+            }
+            if (documentActions.busy || managementMessage.isNotBlank()) {
+                Text(if (documentActions.busy) "正在處理收藏備份…" else managementMessage,
+                    color = foreground, fontSize = 12.sp,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
             if (!showingRoutes && (backfillBusy || backfillMessage.isNotBlank())) {
                 Text(if (backfillBusy) "正在補齊收藏資料…" else backfillMessage, color = muted, fontSize = 12.sp)
@@ -188,13 +235,24 @@ internal fun FavouritesPanel(
                             foreground = foreground,
                             placeSort = placeSort,
                             onPlaceSort = onPlaceSort,
+                            groupByCountry = groupByCountry,
+                            onGroupByCountry = onGroupByCountry,
                             routeSort = routeSort,
                             onRouteSort = onRouteSort,
+                            categories = if (showingRoutes) routeCategories else placeCategories,
+                            category = if (showingRoutes) selectedRouteCategory else selectedPlaceCategory,
+                            onCategory = { if (showingRoutes) routeCategory = it else placeCategory = it },
                         )
                     }
                 }
             }
         }
+    }
+    if (manageOpen) {
+        val library = if (showingRoutes) SavedLibraryBatch.Library.ROUTES else SavedLibraryBatch.Library.PLACES
+        val items = if (showingRoutes) displayedRoutes.map { SavedLibraryManagementItem(it.id, it.name, it.category) }
+            else display.map { SavedLibraryManagementItem(it.id.toString(), it.name, it.category) }
+        SavedLibraryManagementDialog(prefs, library, items, { managementMessage = it }, { manageOpen = false })
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val portraitHeight = 0.76f
@@ -215,7 +273,12 @@ internal fun FavouritesPanel(
                         Text(if (search.isNotEmpty()) "沒有符合搜尋條件的地點" else "尚無收藏地點",
                             color = muted, fontSize = 13.sp)
                     }
-                    items(display, key = { "place-${it.id}" }) { place ->
+                    items(groupedDisplay, key = { "place-${it.id}" }) { place ->
+                        countryHeadings[place.id]?.let { country ->
+                            Text(country, color = foreground, fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+                                    .semantics { heading() })
+                        }
                         val flag = remember(flagCache, place.countryCode) {
                             flagCache.getOrLoad(place.countryCode) { path ->
                                 runCatching {
@@ -342,8 +405,13 @@ private fun FavouriteSortButton(
     foreground: Color,
     placeSort: SavedPlaceListPolicy.Sort,
     onPlaceSort: (SavedPlaceListPolicy.Sort) -> Unit,
+    groupByCountry: Boolean,
+    onGroupByCountry: (Boolean) -> Unit,
     routeSort: SavedRouteListPolicy.Sort,
     onRouteSort: (SavedRouteListPolicy.Sort) -> Unit,
+    categories: List<String>,
+    category: String?,
+    onCategory: (String?) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val options = buildList {
@@ -392,6 +460,23 @@ private fun FavouriteSortButton(
                     trailingIcon = { if (active) NaosActionIcon(NaosActionGlyph.DONE, foreground) },
                     onClick = { menuOpen = false; choose() },
                 )
+            }
+            if (!showingRoutes) DropdownMenuItem(
+                text = { Text("依國家分組") },
+                modifier = Modifier.semantics { selected = groupByCountry },
+                trailingIcon = { if (groupByCountry) NaosActionIcon(NaosActionGlyph.DONE, foreground) },
+                onClick = { menuOpen = false; onGroupByCountry(!groupByCountry) },
+            )
+            if (categories.isNotEmpty()) {
+                HorizontalDivider()
+                (listOf(null) + categories).forEach { name ->
+                    DropdownMenuItem(
+                        text = { Text(name ?: "所有分類", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.semantics { selected = category == name },
+                        trailingIcon = { if (category == name) NaosActionIcon(NaosActionGlyph.DONE, foreground) },
+                        onClick = { menuOpen = false; onCategory(name) },
+                    )
+                }
             }
         }
     }

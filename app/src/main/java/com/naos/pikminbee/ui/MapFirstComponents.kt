@@ -458,13 +458,14 @@ fun CoordinateTopBar(
                     Text(
                         text = if (teleportEnabled) (com.naos.pikminbee.domain.Coordinate.parseCombined(value)?.let {
                             "%.4f, %.4f".format(java.util.Locale.US, it.latitude, it.longitude)
-                        } ?: value.ifEmpty { "點地圖選取座標" }) else routeHint,
+                        } ?: value.ifEmpty { "輸入緯度、經度" }) else routeHint,
                         color = if (value.isEmpty()) palette.muted else palette.ink,
                         fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth()
                             .semantics {
-                                if (teleportEnabled) contentDescription = "目前選取座標：" + value.ifEmpty { "尚未選取" }
+                                if (teleportEnabled) contentDescription =
+                                    value.ifEmpty { "輸入緯度、經度" }
                             },
                     )
                 }

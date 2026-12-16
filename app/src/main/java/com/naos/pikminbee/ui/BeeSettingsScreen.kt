@@ -313,6 +313,7 @@ fun BeeSettingsScreen(
                         }
                     }
 
+                    GpsTestReportPanel(muted)
                         }
                         "overlay" -> {
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)

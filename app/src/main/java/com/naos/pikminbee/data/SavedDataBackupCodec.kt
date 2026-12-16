@@ -21,7 +21,7 @@ import java.security.MessageDigest
  */
 internal object SavedDataBackupCodec {
     private const val MAGIC = 0x4D474C42 // MGLB
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val DIGEST_BYTES = 32
     internal const val MAX_BYTES = 8 * 1024 * 1024
     private const val MAX_PLACES = 10_000
@@ -49,6 +49,7 @@ internal object SavedDataBackupCodec {
                 out.writeText(place.city)
                 out.writeText(place.timeZoneId)
                 out.writeLong(place.createdAtMillis)
+                out.writeCategory(place.category)
                 require(buffer.size() <= MAX_BYTES - DIGEST_BYTES)
             }
             out.writeInt(snapshot.routes.size)
@@ -64,6 +65,10 @@ internal object SavedDataBackupCodec {
                 out.writeInt(route.stops.size)
                 route.stops.forEach { out.writePoint(it) }
                 out.writeLong(route.createdAtMillis)
+                out.writeBoolean(route.origin != null)
+                route.origin?.let { out.writePoint(it) }
+                out.writeBoolean(route.loop)
+                out.writeCategory(route.category)
                 require(buffer.size() <= MAX_BYTES - DIGEST_BYTES)
             }
         }
@@ -99,11 +104,16 @@ internal object SavedDataBackupCodec {
      * are the caller's responsibility; a failed stream may contain partial bytes.
      */
     fun writeToPrivateStorage(snapshot: Snapshot, output: OutputStream) {
+        output.write(exportBytes(snapshot))
+    }
+
+    /** Encode only after checking that every input field can round-trip. */
+    fun exportBytes(snapshot: Snapshot): ByteArray {
         val bytes = encode(snapshot)
         require(decode(bytes) == snapshot) {
             "Backup format cannot preserve every library field"
         }
-        output.write(bytes)
+        return bytes
     }
 
     /** Reject the whole snapshot on any malformed or unsupported record. */
@@ -117,7 +127,8 @@ internal object SavedDataBackupCodec {
         try {
             DataInputStream(ByteArrayInputStream(payload)).use { input ->
                 require(input.readInt() == MAGIC) { "Unknown backup format" }
-                require(input.readInt() == VERSION) { "Unsupported backup version" }
+                val version = input.readInt()
+                require(version in 1..VERSION) { "Unsupported backup version" }
                 val placeCount = input.readCount(0, MAX_PLACES)
                 val places = List(placeCount) {
                     SavedPlace(
@@ -129,6 +140,7 @@ internal object SavedDataBackupCodec {
                         city = input.readText(),
                         timeZoneId = input.readText(),
                         createdAtMillis = input.readLong(),
+                        category = if (version >= 2) input.readCategory() else null,
                     ).also(::requireValid)
                 }
                 val routeCount = input.readCount(0, MAX_ROUTES)
@@ -143,7 +155,10 @@ internal object SavedDataBackupCodec {
                     val stops = List(input.readCount(1, RoutePointDraft.MAX_STOPS)) { input.readPoint() }
                     val created = input.readLong()
                     require(created >= 0)
-                    SavedRoute(id, name, mode, stops, created)
+                    val origin = if (version >= 2 && input.readFlag()) input.readPoint() else null
+                    val loop = version >= 2 && input.readFlag()
+                    val category = if (version >= 2) input.readCategory() else null
+                    SavedRoute(id, name, mode, stops, created, origin, loop, category)
                 }
                 require(input.available() == 0) { "Unexpected trailing backup content" }
                 require(places.map { it.id }.toSet().size == places.size) { "Duplicate place ID" }
@@ -169,6 +184,21 @@ internal object SavedDataBackupCodec {
     }
 
     private fun DataInputStream.readPoint() = Coordinate(readDouble(), readDouble())
+
+    private fun DataInputStream.readFlag(): Boolean = when (readUnsignedByte()) {
+        0 -> false
+        1 -> true
+        else -> throw IllegalArgumentException("Invalid backup flag")
+    }
+
+    private fun DataInputStream.readCategory(): String? = readText().also {
+        require(it == SavedCategory.normalize(it)) { "Invalid backup category" }
+    }
+
+    private fun DataOutputStream.writeCategory(category: String?) {
+        require(category == SavedCategory.normalize(category)) { "Invalid backup category" }
+        writeText(category)
+    }
 
     private fun DataInputStream.readCount(minimum: Int, maximum: Int): Int =
         readInt().also { require(it in minimum..maximum) { "Invalid backup record count" } }

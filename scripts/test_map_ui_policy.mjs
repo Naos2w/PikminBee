@@ -1,7 +1,17 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import { BRIGHT_STYLE_URL, samePosition, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, refreshDestinationClock, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "../app/src/main/assets/lan/map-ui-policy.mjs";
+import { BRIGHT_STYLE_URL, samePosition, samePointSequence, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, refreshDestinationClock, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "../app/src/main/assets/lan/map-ui-policy.mjs";
+
+test("route layer equality keeps exact point order across independent polls", () => {
+  const first = {lat: 25, lon: 121};
+  const second = {lat: 25.01, lon: 121};
+  assert.equal(samePointSequence(null, []), false);
+  assert.equal(samePointSequence([first, second], [{...first}, {...second}]), true);
+  assert.equal(samePointSequence([first, second], [second, first]), false);
+  assert.equal(samePointSequence([first], [{...first, lat: 25.00000001}]), false);
+  assert.equal(samePointSequence([first, second], []), false);
+});
 
 test("active route leg is display-only and disappears outside the current online route",()=>{
   const a={lat:0,lon:0}, b={lat:0,lon:1}, c={lat:0,lon:2};

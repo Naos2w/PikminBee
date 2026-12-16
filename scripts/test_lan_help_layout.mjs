@@ -1,5 +1,5 @@
 // Local, isolated Chromium CSS layout regression. No real phone or API calls.
-// Load the packaged HTML/styles with its runtime script and external stylesheet removed.
+// Inline the packaged controller stylesheet and omit the runtime script and map stylesheet.
 // Only reproduce responsive DOM states; do not execute app commands.
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
@@ -12,7 +12,11 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let browser,socket;
 try{
   const source=await readFile("app/src/main/assets/lan/index.html","utf8");
+  const controllerCss=await readFile("app/src/main/assets/lan/controller.css","utf8");
+  const controllerLink='<link rel="stylesheet" href="/controller.css">';
+  assert.ok(source.includes(controllerLink),"packaged controller stylesheet link");
   const html=source.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
+    .replace(controllerLink,()=>"<style>"+controllerCss+"</style>")
     .replace(/<link\b[^>]*rel="stylesheet"[^>]*>/gi,"")
     .replace(/<head>/i,'<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; script-src \'none\'">');
   browser=spawn(chrome,["--headless=new","--no-first-run","--no-default-browser-check",

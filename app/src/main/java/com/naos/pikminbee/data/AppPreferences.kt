@@ -138,28 +138,13 @@ object WalkSpeedState {
     }
 }
 
-/** Saved routes are a distinct library from the currently edited map draft. */
-object SavedRouteState {
-    val routes = MutableStateFlow<List<SavedRoute>>(emptyList())
-    private var initialized = false
-
-    @Synchronized fun initialize(items: List<SavedRoute>) {
-        if (initialized) return
-        routes.value = items
-        initialized = true
-    }
-}
-
-/** Shared lock for phone and paired Web edits to the same saved-place JSON blob. */
-private object SavedPlacesLock
-
 class AppPreferences(private val context: Context) {
     private val prefs = context.getSharedPreferences("pikminbee_preferences", Context.MODE_PRIVATE)
+    internal val savedLibrary = SavedLibraryRepository(prefs)
 
     init {
         RouteDraftState.initialize(loadPoints("route_draft"), loadPoints("flower_draft"),
             loadRouteOrigin(), prefs.getBoolean("route_draft_loop", false))
-        SavedRouteState.initialize(readSavedRoutes())
         WalkSpeedState.initialize(WalkSpeedPreset.fromSavedDefault(
             prefs.getString("walk_speed_default", null),
             prefs.getString("walk_speed_preset", null),
@@ -298,47 +283,20 @@ class AppPreferences(private val context: Context) {
         prefs.edit().putBoolean("overlay_long_press_tips", enabled).apply()
     }
 
-    fun places(): List<SavedPlace> = runCatching {
-        SavedPlacePreferencesCodec.decode(prefs.getString("places", "[]"))
-    }.getOrDefault(emptyList())
+    fun places(): List<SavedPlace> = savedLibrary.places()
 
     fun addPlace(
         name: String, coordinate: Coordinate,
         countryCode: String? = null, countryName: String? = null,
         city: String? = null, timeZoneId: String? = null,
-    ) = synchronized(SavedPlacesLock) {
-        val list = places()
-        val saved = SavedPlaceEditPolicy.create(
-            list, System.currentTimeMillis(), name, coordinate,
-            countryCode, countryName, city, timeZoneId,
-        )
-        savePlaces(list + saved)
-    }
+    ) = savedLibrary.addPlace(name, coordinate, countryCode, countryName, city, timeZoneId)
 
-    fun removePlace(id: Long): Unit = synchronized(SavedPlacesLock) {
-        val current = places()
-        val next = SavedPlaceEditPolicy.remove(current, id)
-        if (next !== current) savePlaces(next)
-    }
+    fun removePlace(id: Long) = savedLibrary.removePlace(id)
 
-    /** Manual names are user-owned; renaming never invokes geocoding or alters metadata. */
-    fun renamePlace(id: Long, name: String): Boolean = synchronized(SavedPlacesLock) {
-        val trimmed = SavedPlaceEditPolicy.renameName(name) ?: return@synchronized false
-        val current = places()
-        val next = SavedPlaceEditPolicy.rename(current, id, trimmed) ?: return@synchronized false
-        if (next !== current) savePlaces(next)
-        true
-    }
+    fun renamePlace(id: Long, name: String): Boolean = savedLibrary.renamePlace(id, name)
 
-    /** A late network reply may update only metadata for exactly the original saved ID/point.
-     *  It must not resurrect a deleted place or overwrite a renamed place. */
     fun enrichSavedPlace(id: Long, expected: Coordinate, details: PlaceSuggestion): Boolean =
-        synchronized(SavedPlacesLock) {
-            val next = SavedPlaceEditPolicy.enrich(places(), id, expected, details)
-                ?: return@synchronized false
-            savePlaces(next)
-            true
-        }
+        savedLibrary.enrichSavedPlace(id, expected, details)
 
     /** Route and flower waypoint drafts are separate from saved places. */
     fun routeDraft(): List<Coordinate> = RouteDraftState.routeStops.value
@@ -402,11 +360,17 @@ class AppPreferences(private val context: Context) {
             true
         }
 
-    fun loadSavedRouteDraftIfCurrent(expectedRevision: Long, route: SavedRoute): Boolean =
+    fun loadSavedRouteDraftIfCurrent(
+        expectedRevision: Long, route: SavedRoute, currentPosition: Coordinate?,
+    ): Boolean =
         synchronized(RouteDraftState) {
             if (!RouteDraftState.canCommit(expectedRevision)) return@synchronized false
-            persistRouteDraft(route.stops, route.origin, route.loop)
-            RouteDraftState.publish(route.stops, route.origin, route.loop)
+            val stops = route.stopsFrom(currentPosition)
+            require(stops.size <= RoutePointDraft.maxStops(route.loop)) {
+                "加入原起點後會超過路點上限。請先移到收藏的原起點，再載入。"
+            }
+            persistRouteDraft(stops, currentPosition, route.loop)
+            RouteDraftState.publish(stops, currentPosition, route.loop)
             true
         }
 
@@ -453,70 +417,15 @@ class AppPreferences(private val context: Context) {
         prefs.edit().putString(key, json.toString()).apply()
     }
 
-    /**
-     * Capture both persisted libraries under their existing in-process writer
-     * locks, in a fixed order (places then routes). Fail closed on damaged
-     * records or an out-of-sync route cache; this is not a disk durability check.
-     */
-    internal fun savedLibrarySnapshot(): SavedDataBackupCodec.Snapshot =
-        synchronized(SavedPlacesLock) {
-            synchronized(SavedRouteState) {
-                val snapshot = SavedLibrarySnapshotReader.read(
-                    prefs.getString("places", null),
-                    prefs.getString("saved_routes", null),
-                )
-                check(snapshot.routes == SavedRouteState.routes.value) {
-                    "Saved route storage and cache differ"
-                }
-                snapshot
-            }
-        }
-
-    fun savedRoutes(): List<SavedRoute> = SavedRouteState.routes.value
+    fun savedRoutes(): List<SavedRoute> = savedLibrary.savedRoutes()
 
     fun addSavedRoute(
         name: String, mode: WalkMode, stops: List<Coordinate>,
         origin: Coordinate? = null, loop: Boolean = false,
-    ): SavedRoute =
-        synchronized(SavedRouteState) {
-            val current = SavedRouteState.routes.value
-            require(current.size < 100) { "最多可收藏 100 條路線，請先刪除不需要的路線" }
-            val route = SavedRoute.create(name, mode, stops, origin, loop)
-            val next = listOf(route) + current
-            persistSavedRoutes(next)
-            SavedRouteState.routes.value = next
-            route
-        }
+    ): SavedRoute = savedLibrary.addSavedRoute(name, mode, stops, origin, loop)
 
-    fun deleteSavedRoute(id: String): Boolean = synchronized(SavedRouteState) {
-        val current = SavedRouteState.routes.value
-        val next = current.filterNot { it.id == id }
-        if (next.size == current.size) return@synchronized false
-        persistSavedRoutes(next)
-        SavedRouteState.routes.value = next
-        true
-    }
+    fun deleteSavedRoute(id: String): Boolean = savedLibrary.deleteSavedRoute(id)
 
-    fun renameSavedRoute(id: String, newName: String): Boolean = synchronized(SavedRouteState) {
-        val current = SavedRouteState.routes.value
-        val next = SavedRouteEditPolicy.rename(current, id, newName) ?: return@synchronized false
-        if (next === current) return@synchronized true
-        persistSavedRoutes(next)
-        SavedRouteState.routes.value = next
-        true
-    }
-
-    private fun readSavedRoutes(): List<SavedRoute> = runCatching {
-        SavedRoutePreferencesCodec.decode(prefs.getString("saved_routes", "[]"))
-    }.getOrDefault(emptyList())
-
-    private fun persistSavedRoutes(routes: List<SavedRoute>) {
-        check(prefs.edit().putString("saved_routes", SavedRoutePreferencesCodec.encode(routes)).commit()) {
-            "無法寫入收藏路線，資料未儲存"
-        }
-    }
-
-    private fun savePlaces(places: List<SavedPlace>) {
-        prefs.edit().putString("places", SavedPlacePreferencesCodec.encode(places)).apply()
-    }
+    fun renameSavedRoute(id: String, newName: String): Boolean =
+        savedLibrary.renameSavedRoute(id, newName)
 }

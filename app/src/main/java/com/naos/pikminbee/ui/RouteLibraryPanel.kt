@@ -46,6 +46,7 @@ fun RouteLibraryPanel(
     muted: Color,
     onRename: (SavedRoute, String) -> Boolean,
     onLoad: (SavedRoute) -> Unit,
+    onSelectOrigin: (SavedRoute) -> Unit,
     onExport: (SavedRoute) -> Unit,
     onDelete: (SavedRoute) -> Unit,
     onImport: () -> Unit,
@@ -80,6 +81,8 @@ fun RouteLibraryPanel(
                                         contentDescription = "${route.name} 的更多操作"
                                     }) { NaosActionIcon(NaosActionGlyph.MORE, muted) }
                                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                        DropdownMenuItem(text = { Text("選取原起點") },
+                                            onClick = { menuOpen = false; onSelectOrigin(route) })
                                         DropdownMenuItem(text = { Text("改名") }, onClick = { menuOpen = false; editing = route })
                                         DropdownMenuItem(text = { Text("匯出 GPX") }, onClick = { menuOpen = false; onExport(route) })
                                         DropdownMenuItem(text = { Text("刪除") }, onClick = { menuOpen = false; deleteCandidate = route })
