@@ -6,7 +6,11 @@ package com.naos.pikminbee.domain
  * A destination is never silently treated as the walk origin.
  */
 object RoutePointDraft {
-    const val MAX_STOPS = 15
+    const val MAX_STOPS = 50
+    const val MAX_LOOP_STOPS = MAX_STOPS - 1
+    const val MAX_ANCHORS = MAX_STOPS + 1
+
+    fun maxStops(loop: Boolean): Int = if (loop) MAX_LOOP_STOPS else MAX_STOPS
     private const val NEARBY_METRES = 2.0
 
     enum class Outcome { ADDED, REPLACED, TOO_CLOSE_TO_ORIGIN, DUPLICATE, FULL, INVALID_INDEX }
@@ -31,7 +35,7 @@ object RoutePointDraft {
 
     fun select(
         stops: List<Coordinate>, origin: Coordinate?,
-        picked: Coordinate, replaceIndex: Int? = null,
+        picked: Coordinate, replaceIndex: Int? = null, loop: Boolean = false,
     ): Update {
         if (replaceIndex != null && replaceIndex !in stops.indices)
             return Update(stops, Outcome.INVALID_INDEX)
@@ -44,7 +48,7 @@ object RoutePointDraft {
             stops.mapIndexed { index, old -> if (index == replaceIndex) picked else old },
             Outcome.REPLACED, replaceIndex,
         )
-        if (stops.size >= MAX_STOPS) return Update(stops, Outcome.FULL)
+        if (stops.size >= maxStops(loop)) return Update(stops, Outcome.FULL)
         return Update(stops + picked, Outcome.ADDED, stops.size)
     }
 
