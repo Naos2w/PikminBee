@@ -1,6 +1,7 @@
 package com.naos.pikminbee.data
 
 import com.naos.pikminbee.domain.WalkMode
+import com.naos.pikminbee.domain.Coordinate
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -42,6 +43,17 @@ class SavedLibrarySnapshotReaderTest {
     @Test fun refusesUnknownFieldsToAvoidLosingData() {
         rejects("[${place.dropLast(1)},\"futureField\":true}]", null)
         rejects(null, "[${route.replace("\"lat\":25", "\"future\":1,\"lat\":25")}]")
+    }
+
+    @Test fun longerRouteSurvivesPreferencesSnapshotAndBackupRoundTrip() {
+        val stops = (1..25).map { Coordinate(20.0 + it * .001, 110.0) }
+        val saved = SavedRoute.create("Synthetic", WalkMode.ROUTE, stops, Coordinate(20.0, 110.0))
+        val snapshot = SavedLibrarySnapshotReader.read(null, SavedRoutePreferencesCodec.encode(listOf(saved)))
+        assertEquals(listOf(saved), snapshot.routes)
+        // The existing binary backup format does not store origin/loop; retain
+        // its fail-closed write guard. Preferences and GPX preserve both options.
+        val legacyPortable = snapshot.copy(routes = listOf(saved.copy(origin = null)))
+        assertEquals(legacyPortable, SavedDataBackupCodec.decode(SavedDataBackupCodec.encode(legacyPortable)))
     }
 
     @Test fun retainsHistoricalRouteAsDataOnly() {
