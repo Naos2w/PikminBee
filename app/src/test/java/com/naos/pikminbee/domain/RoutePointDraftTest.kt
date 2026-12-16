@@ -53,10 +53,10 @@ class RoutePointDraftTest {
     }
 
     @Test fun reversingAtRouteLimitsPreservesEveryAnchor() {
-        val stops = (1..15).map { Coordinate(25.0 + it * .001, 121.5 + it * .001) }
+        val stops = (1..RoutePointDraft.MAX_STOPS).map { Coordinate(25.0 + it * .001, 121.5 + it * .001) }
         val open = RoutePointDraft.reverse(origin, stops, loop = false)!!
         assertEquals((listOf(origin) + stops).reversed(), listOf(open.origin) + open.stops)
-        val loopStops = stops.take(14)
+        val loopStops = stops.take(RoutePointDraft.MAX_LOOP_STOPS)
         val loop = RoutePointDraft.reverse(origin, loopStops, loop = true)!!
         assertEquals(listOf(origin) + loopStops.reversed() + origin, listOf(loop.origin) + loop.stops + loop.origin)
     }
@@ -94,15 +94,18 @@ class RoutePointDraftTest {
         assertEquals(stops, RoutePointDraft.moveTo(stops, 4, 4))
     }
 
-    @Test fun maxFifteenDestinationsAndInvalidEditAreSafe() {
-        val fourteen = (1..14).map { Coordinate(25.0 + it * .001, 121.5 + it * .001) }
+    @Test fun maxDestinationsAndInvalidEditAreSafe() {
+        val nearLimit = (1 until RoutePointDraft.MAX_STOPS).map { Coordinate(25.0 + it * .001, 121.5 + it * .001) }
         val last = Coordinate(25.080, 121.580)
-        val accepted = RoutePointDraft.select(fourteen, origin, last)
+        val accepted = RoutePointDraft.select(nearLimit, origin, last)
         assertEquals(RoutePointDraft.MAX_STOPS, accepted.stops.size)
         assertEquals(RoutePointDraft.Outcome.ADDED, accepted.outcome)
         val over = RoutePointDraft.select(accepted.stops, origin, replacement)
         assertEquals(RoutePointDraft.Outcome.FULL, over.outcome)
         assertEquals(accepted.stops, over.stops)
+        val loopOver = RoutePointDraft.select(nearLimit, origin, last, loop = true)
+        assertEquals(RoutePointDraft.Outcome.FULL, loopOver.outcome)
+        assertEquals(nearLimit, loopOver.stops)
         val invalid = RoutePointDraft.select(listOf(first), origin, second, 9)
         assertEquals(RoutePointDraft.Outcome.INVALID_INDEX, invalid.outcome)
     }
