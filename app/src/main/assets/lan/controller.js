@@ -1,8 +1,10 @@
 import {parseCoordinate} from "/coordinate-format.mjs";
-import { BRIGHT_STYLE_URL, samePosition, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, refreshDestinationClock, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "/map-ui-policy.mjs";
+import {installSavedLibrary} from "/saved-library.mjs";
+import { BRIGHT_STYLE_URL, samePosition, samePointSequence, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, refreshDestinationClock, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "/map-ui-policy.mjs";
 const $ = id => document.getElementById(id);
 let token = null;
 let sessionDeadlineMs = 0;
+const browserSessionKey = "pikminbee-lan-session";
 let renewingSession = false;
 let renewalPromptDismissed = false;
 let mode = "TELEPORT";
@@ -26,7 +28,8 @@ let mapStyleReady = false, mapWatchdog = null, mapResizeObserver = null;
 let mapLastError = "";
 let positionMarker = null, realMarker = null, originMarker = null, selectionMarker = null;
 let routeMarkers = [];
-let lastStopsKey = "", lastLineKey = "", lastLegKey = "", lastDraftKey = "", lastOrderKey = "";
+let lastStops = null, lastLine = null, lastLegs = null, lastDraft = null, lastStopsRevision = null;
+let lastOrderKey = "";
 let focusRealWhenReady = false;
 const cameraFocus = createCameraFocus();
 let routeCameraFollowing = false, lastFollowPoint = null;
@@ -88,7 +91,7 @@ let brightDarkPalette = null, originalBrightPaint = new Map();
 const loops = {ROUTE: false};
 const setMessage = value => { $("message").textContent = value; };
 const setPairMessage = value => { $("pairmessage").textContent = value; };
-const offlineNotice = "連線恢復後可在原分頁繼續。關閉或重整分頁時，請重新配對。";
+const offlineNotice = "連線恢復後可在原分頁繼續。關閉分頁或授權失效後，請重新配對。";
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 function showConnection(label, online = false) {
   const status = $("connection");
@@ -96,14 +99,54 @@ function showConnection(label, online = false) {
   status.parentElement.classList.toggle("is-online", online);
 }
 
+function saveBrowserSession() {
+  // Scope the existing phone-approved token to this browser tab and origin.
+  try {
+    if (token && sessionDeadlineMs > Date.now()) {
+      sessionStorage.setItem(browserSessionKey, JSON.stringify({token, deadline:sessionDeadlineMs}));
+    } else sessionStorage.removeItem(browserSessionKey);
+  } catch (_) { /* Pairing still works when browser storage is unavailable. */ }
+}
+
+function revealPairedControls() {
+  document.body.classList.add("remote-active");
+  applyResponsiveLayout();
+  $("pin").value = "";
+  $("pairbox").style.display = "none";
+  $("controls").classList.add("is-visible");
+}
+
+function restoreBrowserSession() {
+  let saved;
+  try { saved = JSON.parse(sessionStorage.getItem(browserSessionKey)); } catch (_) { return; }
+  if (typeof saved?.token !== "string" || !saved.token ||
+      !Number.isFinite(saved.deadline) || saved.deadline <= Date.now()) {
+    saveBrowserSession();
+    return;
+  }
+  token = saved.token;
+  sessionDeadlineMs = saved.deadline;
+  connected = true;
+  remoteLinkHealthy = false;
+  $("connect").disabled = true;
+  showConnection("正在恢復連線");
+  setPairMessage("正在確認手機上的配對授權…");
+  void refresh();
+}
+
 function endBrowserSession(label, message) {
   token = null; connected = false; remoteLinkHealthy = false;
+  closeSavedLibrary();
+  if ($("saved-dialog").open) $("saved-dialog").close();
+  savedRecords = null;
+  renderSaved();
   reverseUndoRevision = null;
   setRouteCameraFollow(false);
   updateRouteCameraControl();
   resetRouteArrivalNotice();
   closeMapContextMenu();
   sessionDeadlineMs = 0;
+  saveBrowserSession();
   renewalPromptDismissed = false;
   latest = null; // Clear in-memory physical location when authorization ends.
   current = null;
@@ -116,6 +159,7 @@ function endBrowserSession(label, message) {
   document.body.classList.remove("remote-active");
   $("controls").classList.remove("is-visible");
   $("pairbox").style.display = "block";
+  $("connect").disabled = false;
   showConnection(label);
   setPairMessage(message);
   renderMap();
@@ -163,7 +207,7 @@ $("renewal-decline").addEventListener("click", () => {
   updateSessionExpiry();
 });
 
-async function call(path, method = "GET", body = null, useToken = true) {
+async function call(path, method = "GET", body = null, useToken = true, binary = false) {
   const headers = {};
   const requestToken = useToken ? token : null;
   if (method === "POST") headers["Content-Type"] = "application/json";
@@ -175,6 +219,7 @@ async function call(path, method = "GET", body = null, useToken = true) {
       credentials: "omit", cache: "no-store", redirect: "error"
     });
   } catch (_) { throw Error("無法連接手機，請確認私人 Wi-Fi 與網頁控制服務"); }
+  if (response.ok && binary) return response.blob();
   const data = await response.json().catch(() => ({}));
   if (response.status === 401 && useToken) {
     // An old in-flight poll may finish after a phone-approved token rotation.
@@ -184,7 +229,7 @@ async function call(path, method = "GET", body = null, useToken = true) {
     endBrowserSession("請重新配對", "目前配對已失效，請從手機重新取得配對碼。");
     throw Error("配對已失效");
   }
-  if (!response.ok) throw Error(data.error || "手機拒絕這項操作");
+  if (!response.ok) throw Object.assign(Error(data.error || "手機拒絕這項操作"), {status: response.status});
   return data;
 }
 
@@ -221,11 +266,8 @@ $("connect").addEventListener("click", async () => {
     renewalPromptDismissed = false;
     sessionDeadlineMs = Date.now() + Math.max(0, approved.expiresInSeconds || 0) * 1000;
     updateSessionExpiry();
-    document.body.classList.add("remote-active");
-    applyResponsiveLayout();
-    $("pin").value = "";
-    $("pairbox").style.display = "none";
-    $("controls").classList.add("is-visible");
+    saveBrowserSession();
+    revealPairedControls();
     showConnection("已核准 · 等待瀏覽器");
     updateStatus();
     await refresh();
@@ -260,6 +302,7 @@ $("session-renew").addEventListener("click", async () => {
       // Same explicitly reapproved browser: keep the arrival event de-duplication state.
       renewalPromptDismissed = false;
       sessionDeadlineMs = Date.now() + Math.max(0, result.expiresInSeconds || 0) * 1000;
+      saveBrowserSession();
       // A renewed token must not inherit the previous precise GPS sharing grant.
       latest = null;
       current = null;
@@ -1016,7 +1059,7 @@ function reloadMap() {
   clearMapWait();
   map = null; mapStyleReady = false; mapLastError = "";
   positionMarker = null; realMarker = null; originMarker = null; selectionMarker = null;
-  routeMarkers = []; lastLineKey = ""; lastLegKey = ""; lastDraftKey = ""; lastStopsKey = "";
+  routeMarkers = []; lastLine = null; lastLegs = null; lastDraft = null; lastStops = null;
   $("map").replaceChildren();
   initialiseMap();
 }
@@ -1075,7 +1118,7 @@ async function initialiseMap() {
       mapStyleReady = true;
       originalBrightPaint = new Map();
       applyBrightPalette();
-      lastLineKey = ""; lastLegKey = ""; lastDraftKey = "";
+      lastLine = null; lastLegs = null; lastDraft = null;
       renderMap();
       flushMapFocus();
     });
@@ -1206,9 +1249,8 @@ function renderMap() {
   }
 
   const stops = mode === "ROUTE" ? (latest?.routeStops || []) : [];
-  const key = mode + "|" + JSON.stringify(stops) + "|" + latest?.routeRevision;
-  if (key !== lastStopsKey) {
-    const revision=latest?.routeRevision;
+  const revision=latest?.routeRevision;
+  if (revision !== lastStopsRevision || !samePointSequence(lastStops, stops)) {
     function waypointPopup(index) {
       const content=document.createElement("div");
       const label=document.createElement("span");label.textContent="路點 "+(index+1);content.append(label);
@@ -1240,13 +1282,13 @@ function renderMap() {
         .setLngLat([item.lon,item.lat])
         .setPopup(new maplibre.Popup().setDOMContent(waypointPopup(i)))
         .addTo(map));
-    lastStopsKey = key;
+    lastStops = stops;
+    lastStopsRevision = revision;
   }
   // Match Android: only moving/paused geometry is active. A parked road must
   // never hide the new draft, and the summary uses the same valid preview.
   const {road, draft} = routePresentation(latest, mode, $("loop").value === "true");
-  const draftKey = mode + "|" + JSON.stringify(draft);
-  if (mapStyleReady && draftKey !== lastDraftKey) {
+  if (mapStyleReady && !samePointSequence(lastDraft, draft)) {
     const guide = {type:"FeatureCollection",features:draft.length >= 2 ? [{
       type:"Feature",properties:{},
       geometry:{type:"LineString",coordinates:draft.map(p=>[p.lon,p.lat])}
@@ -1258,11 +1300,10 @@ function renderMap() {
         paint:{"line-color":"#436e85","line-width":3,
           "line-opacity":.9,"line-dasharray":[2,2]}});
     }
-    lastDraftKey = draftKey;
+    lastDraft = draft;
   }
   if (!mapStyleReady) return;
-  const lineKey = mode + "|" + JSON.stringify(road);
-  if (lineKey !== lastLineKey) {
+  if (!samePointSequence(lastLine, road)) {
   const coords = road.map(point => [point.lon,point.lat]);
   const data = {type:"FeatureCollection",features:coords.length>=2?[{
     type:"Feature",properties:{},geometry:{type:"LineString",coordinates:coords}
@@ -1273,11 +1314,10 @@ function renderMap() {
     map.addLayer({id:"bee-walk-line",type:"line",source:"bee-walk",
       paint:{"line-color":"#d39339","line-width":5,"line-opacity":.95}});
   }
-  lastLineKey = lineKey;
+  lastLine = road;
   }
   const legs = routeLegGeometry(latest, mode, connected && remoteLinkHealthy && Date.now() < sessionDeadlineMs);
-  const legKey = JSON.stringify(legs);
-  if (legKey === lastLegKey) return;
+  if (lastLegs && samePointSequence(lastLegs.completed, legs.completed) && samePointSequence(lastLegs.active, legs.active)) return;
   function renderLeg(id, points, layers) {
     const data = {type:"FeatureCollection",features:points.length>=2?[{
       type:"Feature",properties:{},geometry:{type:"LineString",coordinates:points.map(p=>[p.lon,p.lat])}
@@ -1294,7 +1334,7 @@ function renderMap() {
     {id:"bee-active-leg-halo",paint:{"line-color":"#ffffff","line-width":12}},
     {id:"bee-active-leg-line",paint:{"line-color":"#087be6","line-width":8}}
   ]);
-  lastLegKey = legKey;
+  lastLegs = legs;
 }
 function formatDistance(metres) {
   return metres >= 1000 ? (metres/1000).toFixed(2) + " 公里" :
@@ -1707,10 +1747,19 @@ async function refresh() {
     remoteLinkHealthy = true;
     if ($("message").textContent === offlineNotice) setMessage("");
     renderRouteArrivalNotice(latest);
-    sessionDeadlineMs = Date.now() +
+    const nextDeadline = Date.now() +
       Math.max(0, Number(latest.sessionExpiresInSeconds) || 0) * 1000;
+    const deadlineChanged = Math.abs(nextDeadline - sessionDeadlineMs) > 1500;
+    sessionDeadlineMs = nextDeadline;
     updateSessionExpiry();
     if (!token) return;
+    if (deadlineChanged) saveBrowserSession();
+    if (!document.body.classList.contains("remote-active")) {
+      saveBrowserSession();
+      revealPairedControls();
+      setPairMessage("");
+      void initialiseMap();
+    }
     showConnection(latest.connectionLabel || "確認連線中",
       latest.connectionPhase === "CONNECTED" && !!latest.connectionLabel);
     $("settings-app-version").textContent=latest.appVersionDisplay||"版本待確認";
@@ -1764,6 +1813,8 @@ async function refresh() {
       cameraFocus.clear();
       focusRealWhenReady = false;
       showConnection("暫時離線");
+      if (!document.body.classList.contains("remote-active"))
+        setPairMessage("暫時連不到手機，恢復連線後會繼續確認配對。");
       // Never continue to show previously received precise physical coordinates
       // after the authorised session or network connection is lost.
       if (latest) {
@@ -1847,6 +1898,15 @@ const savedSortMenu=$("saved-sort");
 const savedSortTrigger=savedSortMenu.querySelector("summary");
 const savedSortPopup=savedSortMenu.querySelector(".saved-sort-options");
 const savedSortOptions=[...savedSortMenu.querySelectorAll("button[data-sort]")];
+let savedPlacesGroupedByCountry=false;
+const savedCategories={places:null,routes:null};
+let visibleSavedItems={library:"places",items:[]};
+const closeSavedLibrary=installSavedLibrary({
+  request:call,
+  visibleItems:()=>visibleSavedItems,
+  refresh:refreshSaved,
+  note:value=>{$("saved-enrich-status").textContent=value;},
+});
 function positionSavedSort() {
   if(!savedSortMenu.open) return;
   const gap=5, viewportPadding=8;
@@ -1900,11 +1960,34 @@ function renderSaved() {
   const openMenus=new Set([...list.querySelectorAll(".saved-place-actions:not(.hidden)")].map(el=>el.dataset.placeId));
   list.replaceChildren();
   const query = $("saved-search").value.trim().toLocaleLowerCase();
+  const categoryNames=[...new Set((savedRecords?.[savedTab] || [])
+    .map(item=>item.category).filter(name=>typeof name==="string"&&name.trim()))].sort();
+  const categoryMenu=$("saved-categories");
+  if (!categoryNames.includes(savedCategories[savedTab])) savedCategories[savedTab]=null;
+  categoryMenu.replaceChildren();
+  categoryMenu.classList.toggle("hidden",categoryNames.length===0);
+  if (categoryNames.length) {
+    for (const name of [null,...categoryNames]) {
+      const option=savedAction(name || "所有分類",()=>{
+        savedCategories[savedTab]=name;
+        savedSortMenu.open=false;
+        list.scrollTop=0;
+        renderSaved();
+        savedSortTrigger.focus();
+      });
+      option.setAttribute("aria-pressed",String(savedCategories[savedTab]===name));
+      categoryMenu.append(option);
+    }
+  }
   const places = (savedRecords?.places || []).filter(item =>
+    (!savedCategories.places||item.category===savedCategories.places) &&
     [item.name,item.countryName,item.city,item.countryCode]
       .some(value=>String(value||"").toLocaleLowerCase().includes(query)));
   const routes = (savedRecords?.routes||[]).filter(item=>
+    (!savedCategories.routes||item.category===savedCategories.routes) &&
     String(item.name||"").toLocaleLowerCase().includes(query));
+  visibleSavedItems={library:savedTab,items:savedTab==="places" ? places : routes};
+  $("saved-manage").disabled=!visibleSavedItems.items.length;
   $("saved-tab-places").textContent="地點（"+places.length+"）";
   $("saved-tab-routes").textContent="路線（"+routes.length+"）";
   for(const [tab,items] of [["places",places],["routes",routes]]) {
@@ -1918,11 +2001,38 @@ function renderSaved() {
     option.classList.toggle("hidden",sort==="existing"&&savedTab==="places");
     option.setAttribute("aria-pressed",String(sort===savedSorts[savedTab]));
   }
+  $("saved-group-country").classList.toggle("hidden",savedTab!=="places");
+  $("saved-group-country").setAttribute("aria-pressed",String(savedPlacesGroupedByCountry));
   if (!savedRecords) {list.textContent="正在讀取收藏…";return;}
   if(savedTab==="places") {
+    const countryHeadings=new Map();
+    if(savedPlacesGroupedByCountry) {
+      const groups=new Map();
+      for(const place of places) {
+        const code=String(place.countryCode||"").trim();
+        const country=/^[A-Za-z]{2}$/.test(code) ? code.toUpperCase() : "";
+        if(!groups.has(country)) groups.set(country,[]);
+        groups.get(country).push(place);
+      }
+      const knownGroups=[...groups.entries()].filter(([code])=>code);
+      if(groups.has("")) knownGroups.push(["",groups.get("")]);
+      places.length=0;
+      for(const [code,group] of knownGroups) {
+        const heading=code ? group.find(item=>typeof item.countryName==="string"&&item.countryName.trim())?.countryName.trim() || code
+          : "未知國家或地區";
+        countryHeadings.set(group[0].id,heading);
+        places.push(...group);
+      }
+    }
     for (const place of places) {
       if (!Number.isFinite(place?.position?.lat) ||
           !Number.isFinite(place?.position?.lon)) continue;
+      const countryHeading=countryHeadings.get(place.id);
+      if(countryHeading) {
+        const heading=labelledText(countryHeading,"h3");
+        heading.className="saved-country-heading";
+        list.append(heading);
+      }
       const card=document.createElement("article"); card.className="saved-card saved-place-card";
       const name=place.name||"未命名位置";
       const coordinate=place.position.lat.toFixed(6)+", "+place.position.lon.toFixed(6);
@@ -1985,12 +2095,20 @@ function renderSaved() {
       const actions=document.createElement("div");actions.className="saved-route-actions";
       more.append(toggle,actions);
       card.append(info,savedAction("載入",async()=>{
-        if (!confirm("載入「"+name+"」並替換目前路線草稿？不會移動定位。")) return;
+        if (!confirm("從手機目前位置載入「"+name+"」，並替換目前路線草稿？")) return;
         if(await act("/api/saved/load",{id:route.id,expectedRevision:latest?.routeRevision})){
           $("saved-dialog").close();selectMode("ROUTE");
           setMessage("收藏路線已載入，請先預覽步行道路");
         }
       }),more);
+      const originalStart = route.origin || route.stops?.[0];
+      if (originalStart) actions.append(savedAction("選取原起點",()=>{
+        $("saved-dialog").close();
+        selectMode("TELEPORT");
+        showCoordinate(originalStart);
+        focusMapPosition(originalStart);
+        setMessage("已選取收藏的原起點，按瞬移並確認後即可前往");
+      }));
       actions.append(savedAction("改名",async()=>{
         const proposed=prompt("修改收藏路線名稱",name);
         if(proposed===null)return;
@@ -2009,13 +2127,19 @@ function renderSaved() {
 }
 async function refreshSaved() {
   if (!token || !$("saved-dialog").open) return;
+  const session=token;
   if (!savedRecords) $("saved-list").textContent="正在讀取收藏…";
   try {
-    savedRecords=await call("/api/saved");
+    const records=await call("/api/saved");
+    if (session!==token || !$("saved-dialog").open) return;
+    savedRecords=records;
     renderSaved();
     $("saved-enrich-status").textContent=savedRecords.enrichmentNote||"";
     $("saved-enrich-button").disabled=!!savedRecords.enrichmentBusy;
-  } catch(error){$("saved-enrich-status").textContent=error.message||"無法讀取收藏";}
+  } catch(error) {
+    if (session===token && $("saved-dialog").open)
+      $("saved-enrich-status").textContent=error.message||"無法讀取收藏";
+  }
 }
 let pendingSavedPoint=null, savedLookupId=null, savedLookupGeneration=0;
 let savingRoute=false;
@@ -2199,6 +2323,13 @@ for(const option of savedSortOptions) option.addEventListener("click",()=>{
   renderSaved();
   savedSortTrigger.focus();
 });
+$("saved-group-country").addEventListener("click",()=>{
+  savedPlacesGroupedByCountry=!savedPlacesGroupedByCountry;
+  savedSortMenu.open=false;
+  $("saved-list").scrollTop=0;
+  renderSaved();
+  savedSortTrigger.focus();
+});
 $("saved-dialog").addEventListener("pointerdown",event=>{
   if(!savedSortMenu.contains(event.target)) savedSortMenu.open=false;
 });
@@ -2218,6 +2349,7 @@ function scheduleSavedClockRefresh() {
     60000-Date.now()%60000);
 }
 scheduleSavedClockRefresh();
+restoreBrowserSession();
 setInterval(() => { updateSessionExpiry(); clearExpiredRealSnapshot(); },1000);
 setInterval(() => { if (!document.hidden && connected && token) refresh(); }, 2000);
 document.addEventListener("visibilitychange", () => {

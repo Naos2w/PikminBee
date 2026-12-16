@@ -21,8 +21,8 @@ class SavedDataBackupCodecTest {
 
     @Test fun roundTripPreservesEveryFieldAndOrder() {
         val original = SavedDataBackupCodec.Snapshot(
-            listOf(place, place.copy(id = 2, countryCode = null, countryName = "", city = null, timeZoneId = null)),
-            listOf(route, route.copy(id = "history", mode = WalkMode.FLOWERS)),
+            listOf(place.copy(category = "旅遊"), place.copy(id = 2, countryCode = null, countryName = "", city = null, timeZoneId = null)),
+            listOf(route.copy(origin = point, loop = true, category = "步道"), route.copy(id = "history", mode = WalkMode.FLOWERS)),
         )
         val bytes = SavedDataBackupCodec.encode(original)
         val decoded = SavedDataBackupCodec.decode(bytes)
@@ -37,6 +37,14 @@ class SavedDataBackupCodecTest {
         assertEquals(empty, SavedDataBackupCodec.decode(SavedDataBackupCodec.encode(empty)))
     }
 
+    @Test fun versionOneRouteUsesLegacyDefaults() {
+        val oldSnapshot = snapshot.copy(places = emptyList())
+        val currentPayload = payload(oldSnapshot)
+        val legacy = currentPayload.copyOf(currentPayload.size - 6)
+        ByteBuffer.wrap(legacy).putInt(4, 1)
+        assertEquals(oldSnapshot, SavedDataBackupCodec.decode(sign(legacy)))
+    }
+
     @Test fun damageAndTruncationAreRejected() {
         val bytes = SavedDataBackupCodec.encode(snapshot)
         val damaged = bytes.copyOf().also { it[20] = (it[20].toInt() xor 1).toByte() }
@@ -47,7 +55,7 @@ class SavedDataBackupCodecTest {
 
     @Test fun unknownVersionAndMagicRejectedEvenWithValidDigest() {
         val payload = payload(empty)
-        rejected { SavedDataBackupCodec.decode(sign(payload.copyOf().also { ByteBuffer.wrap(it).putInt(4, 2) })) }
+        rejected { SavedDataBackupCodec.decode(sign(payload.copyOf().also { ByteBuffer.wrap(it).putInt(4, 3) })) }
         rejected { SavedDataBackupCodec.decode(sign(payload.copyOf().also { ByteBuffer.wrap(it).putInt(0, 0) })) }
     }
 
@@ -142,13 +150,12 @@ class SavedDataBackupCodecTest {
         assertFalse(closed)
     }
 
-    @Test fun privateWriteRejectsUnrepresentableRouteOptionsBeforeWriting() {
+    @Test fun privateWriteRejectsInvalidCategoryBeforeWriting() {
         val output = ByteArrayOutputStream()
         output.write(42)
-        for (changed in listOf(route.copy(origin = Coordinate(0.0, 0.0)), route.copy(loop = true))) {
-            rejected { SavedDataBackupCodec.writeToPrivateStorage(snapshot.copy(routes = listOf(changed)), output) }
-            assertArrayEquals(byteArrayOf(42), output.toByteArray())
-        }
+        val changed = route.copy(category = " x")
+        rejected { SavedDataBackupCodec.writeToPrivateStorage(snapshot.copy(routes = listOf(changed)), output) }
+        assertArrayEquals(byteArrayOf(42), output.toByteArray())
     }
 
     @Test fun privateWritePropagatesIoFailure() {

@@ -15,7 +15,7 @@ internal object SavedLibrarySnapshotReader {
     fun read(placesJson: String?, routesJson: String?): SavedDataBackupCodec.Snapshot {
         val places = records(placesJson, 10_000).map { item ->
             requireFields(item, setOf("id", "name", "lat", "lon", "countryCode",
-                "countryName", "city", "timeZoneId", "createdAt"))
+                "countryName", "city", "timeZoneId", "createdAt", "category"))
             val id = integer(item, "id")
             SavedPlace(
                 id = id,
@@ -26,10 +26,11 @@ internal object SavedLibrarySnapshotReader {
                 city = optional(item, "city"),
                 timeZoneId = optional(item, "timeZoneId"),
                 createdAtMillis = if (item.has("createdAt")) integer(item, "createdAt") else id,
+                category = category(item),
             )
         }
         val routes = records(routesJson, 100).map { item ->
-            requireFields(item, setOf("id", "name", "mode", "points", "createdAt"))
+            requireFields(item, setOf("id", "name", "mode", "points", "createdAt", "origin", "loop", "category"))
             val points = item.get("points") as? JSONArray
                 ?: throw IllegalArgumentException("Invalid route points")
             require(points.length() in 1..RoutePointDraft.MAX_STOPS)
@@ -43,6 +44,15 @@ internal object SavedLibrarySnapshotReader {
                     point(record)
                 },
                 createdAtMillis = if (item.has("createdAt")) integer(item, "createdAt") else 0L,
+                origin = if (item.isNull("origin")) null else {
+                    val origin = item.getJSONObject("origin")
+                    requireFields(origin, setOf("lat", "lon"))
+                    point(origin)
+                },
+                loop = if (!item.has("loop")) false else {
+                    item.get("loop") as? Boolean ?: throw IllegalArgumentException("Invalid route loop")
+                },
+                category = category(item),
             )
         }
         val snapshot = SavedDataBackupCodec.Snapshot(places, routes)
@@ -80,6 +90,11 @@ internal object SavedLibrarySnapshotReader {
         // Match the existing legacy display reader's null/blank convention.
         return string(item, key).takeUnless { it.isBlank() || it.equals("null", true) }
     }
+
+    private fun category(item: JSONObject): String? =
+        if (item.isNull("category")) null else string(item, "category").also {
+            require(it == SavedCategory.normalize(it)) { "Invalid library category" }
+        }
 
     private fun number(item: JSONObject, key: String): Double =
         (item.get(key) as? Number)?.toDouble()

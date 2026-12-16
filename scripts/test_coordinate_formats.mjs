@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {parseCoordinate} from "../app/src/main/assets/lan/coordinate-format.mjs";
 
 test("shared DD, DMS and DDM input vectors",()=>{
-  const cases=readFileSync(new URL("../app/src/test/resources/coordinate-formats.tsv",import.meta.url),"utf8")
+  const cases=readFileSync(new URL("../core/domain/src/test/resources/coordinate-formats.tsv",import.meta.url),"utf8")
     .split(/\r?\n/).filter(line=>line.includes("\t"));
   assert.ok(cases.length>=40);
   for(const line of cases){

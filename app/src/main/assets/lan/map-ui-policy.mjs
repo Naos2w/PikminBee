@@ -44,6 +44,12 @@ export function refreshDestinationClock(clock, date) {
   const next = destinationTime(clock.dataset.timeZone || "", date, clock.dataset.countryCode || "");
   if (clock.textContent !== next) clock.textContent = next;
 }
+/** Route layers compare exact coordinates; marker overlap uses a distance threshold. */
+export function samePointSequence(first, second) {
+  return first === second || (first != null && second != null && first.length === second.length &&
+    first.every((point, index) => point.lat === second[index].lat && point.lon === second[index].lon));
+}
+
 export function samePosition(a,b, toleranceMetres = 3) {
   if (!a || !b || ![a.lat,a.lon,b.lat,b.lon].every(Number.isFinite)) return false;
   const dy = (a.lat-b.lat)*111320;

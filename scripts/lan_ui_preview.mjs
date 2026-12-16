@@ -19,8 +19,10 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 const assets = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/controller.js': ['controller.js', 'application/javascript; charset=utf-8'],
+  '/controller.css': ['controller.css', 'text/css; charset=utf-8'],
   '/coordinate-format.mjs': ['coordinate-format.mjs', 'application/javascript; charset=utf-8'],
   '/map-ui-policy.mjs': ['map-ui-policy.mjs', 'application/javascript; charset=utf-8'],
+  '/saved-library.mjs': ['saved-library.mjs', 'application/javascript; charset=utf-8'],
   '/bright-dark-palette.json': ['bright-dark-palette.json', 'application/json; charset=utf-8'],
   '/vendor/maplibre-gl.mjs': ['vendor/maplibre-gl/maplibre-gl.mjs', 'application/javascript; charset=utf-8'],
   '/vendor/maplibre-gl-worker.mjs': ['vendor/maplibre-gl/maplibre-gl-worker.mjs', 'application/javascript; charset=utf-8'],
@@ -52,7 +54,7 @@ let state = {
   speedPreset:'WALK',defaultSpeedPreset:'WALK'
 };
 let syntheticOffline=false, syntheticRenewRequested=false, syntheticRenewApproved=false;
-let syntheticPairApproved=true, syntheticStateDelayMs=0;
+let syntheticPairApproved=true, syntheticStateDelayMs=0, syntheticStateTokenRequired=false;
 function reversedDraft() {
   const reversed=state.routeStops.slice().reverse();
   if(state.origin && !state.routeLoop && reversed.length){
@@ -108,6 +110,9 @@ createServer(async (req,res)=>{
   if(req.method==='GET'&&url==='/api/state'){
     if(syntheticStateDelayMs) await new Promise(resolve=>setTimeout(resolve,syntheticStateDelayMs));
     if(syntheticOffline){send(res,{error:'合成網路中斷'},503);return;}
+    if(syntheticStateTokenRequired&&req.headers['x-pikminbee-token']!=='preview-only-token'){
+      send(res,{error:'缺少正確的合成授權'},401);return;
+    }
     if(state.sessionExpiresInSeconds<=0){send(res,{error:'合成授權到期'},401);return;}
     if(state.realPosition?.expiresAtMillis < Date.now()){
       state.realPosition=null;
@@ -121,6 +126,7 @@ createServer(async (req,res)=>{
     if(typeof data.seconds==='number')state.sessionExpiresInSeconds=data.seconds;
     if(typeof data.offline==='boolean')syntheticOffline=data.offline;
     if(typeof data.pairApproved==='boolean')syntheticPairApproved=data.pairApproved;
+    if(typeof data.requireStateToken==='boolean')syntheticStateTokenRequired=data.requireStateToken;
     if(Number.isInteger(data.stateDelayMs))syntheticStateDelayMs=Math.max(0,Math.min(2000,data.stateDelayMs));
     if(data.approve===true)syntheticRenewApproved=true;
     send(res,{renewRequested:syntheticRenewRequested,renewApproved:syntheticRenewApproved},200);return;
@@ -197,6 +203,38 @@ createServer(async (req,res)=>{
     send(res,{places:previewPlaces,routes:previewRoutes,
       enrichmentBusy:false,enrichmentNote:"本機合成資料測試完成"});return;
   }
+  if(req.method==='POST'&&url==='/api/saved/library/batch'){
+    const data=await readBody(req);
+    const records=data.library==='places'?previewPlaces:previewRoutes;
+    const selected=records.filter(item=>data.ids.includes(String(item.id)));
+    if(!selected.length||selected.length!==data.ids.length){send(res,{error:'合成選取已失效'},409);return;}
+    if(data.action==='category')selected.forEach(item=>{item.category=data.category;});
+    else if(data.action==='delete'&&data.confirmedCount===selected.length){
+      const remaining=records.filter(item=>!selected.includes(item));
+      if(data.library==='places')previewPlaces=remaining;
+      else previewRoutes=remaining;
+    }else{send(res,{error:'合成刪除尚未確認'},400);return;}
+    send(res,{changed:true});return;
+  }
+  if(req.method==='POST'&&url.startsWith('/api/saved/library/')){
+    const data=await readBody(req);
+    const phase=url.split('/').at(-1);
+    if(phase==='begin'){send(res,{id:'synthetic-backup',chunkBytes:4096});return;}
+    if(data.id!=='synthetic-backup'){send(res,{error:'無效的合成備份'},409);return;}
+    if(phase==='chunk'){
+      const received=Buffer.from(data.data,'base64').length+data.offset;
+      send(res,{received});return;
+    }
+    if(phase==='preview'){
+      send(res,{places:{new:1,identical:0,conflicting:0},
+        routes:{new:0,identical:1,conflicting:0},blockers:[],canApply:true});return;
+    }
+    if(phase==='confirm'){
+      previewPlaces.push({id:9231,name:"備份帶入的合成收藏",position:{lat:25.02,lon:121.51},category:"備份分類"});
+      send(res,{changed:true});return;
+    }
+    if(phase==='cancel'){send(res,{});return;}
+  }
   if(req.method==='POST'&&['/api/saved/route/add','/api/saved/route/rename','/api/saved/route/delete','/api/saved/load','/api/route/options','/api/route/cancel-preview'].includes(url)){
     const data=await readBody(req);
     if(url==='/api/route/cancel-preview'){
@@ -215,7 +253,16 @@ createServer(async (req,res)=>{
       else if(url.endsWith('/delete'))previewRoutes=previewRoutes.filter(x=>x.id!==route.id);
       else {
         if(data.expectedRevision!==state.routeRevision){send(res,{error:'stale draft'},409);return;}
-        state.origin=route.origin;state.routeLoop=route.loop;state.routeStops=route.stops.slice();state.routeRevision++;state.previews={};
+        const current=state.mockActive ? state.position : null;
+        const first=route.origin || route.stops[0];
+        const atOriginalStart=current && first &&
+          Math.hypot((first.lat-current.lat)*111320,(first.lon-current.lon)*111320*Math.cos(first.lat*Math.PI/180))<2;
+        state.origin=current;
+        state.routeLoop=route.loop;
+        state.routeStops=route.origin && !atOriginalStart ? [first,...route.stops]
+          : !route.origin && atOriginalStart && route.stops.length>1 ? route.stops.slice(1) : route.stops.slice();
+        state.routeRevision++;
+        state.previews={};
       }
     }
     send(res,{message:'合成路線收藏／規劃狀態已更新'},202);return;
@@ -305,10 +352,14 @@ createServer(async (req,res)=>{
     send(res,{message:'本機預覽的合成真實 GPS（並非手機定位）'},202);return;
   }
   if(req.method==='POST'&&url==='/api/teleport'){
+    const {lat,lon}=await readBody(req);
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){
+      send(res,{error:'合成座標無效'},400);return;
+    }
     state.mockActive=true;
     state.realGpsState=state.realPosition?'historical':'mock';
     if(state.realPosition)state.realPosition.historical=true;
-    state.position={lat:25.0330,lon:121.5654};
+    state.position={lat,lon};
     // Synthetic historical physical coordinate stays only until its original TTL.
     send(res,{message:'合成虛擬位置已啟用（未操控手機）'},202);return;
   }

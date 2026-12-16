@@ -12,4 +12,5 @@ data class SavedPlace(
     val city: String? = null,
     val timeZoneId: String? = null,
     val createdAtMillis: Long = id,
+    val category: String? = null,
 )

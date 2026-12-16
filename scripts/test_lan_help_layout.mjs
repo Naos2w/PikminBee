@@ -1,5 +1,5 @@
 // Local, isolated Chromium CSS layout regression. No real phone or API calls.
-// Load the packaged HTML/styles with its runtime script and external stylesheet removed.
+// Inline the packaged controller stylesheet and omit the runtime script and map stylesheet.
 // Only reproduce responsive DOM states; do not execute app commands.
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
@@ -7,21 +7,63 @@ import {mkdtemp,readFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 const chrome=process.env.PIKMINBEE_CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe";
-const profile=await mkdtemp(join(tmpdir(),"pikminbee-help-layout-"));
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
-let browser,socket;
+let browser,profile,socket;
+
+async function stopBrowser() {
+  if(browser?.pid && browser.exitCode===null && browser.signalCode===null){
+    browser.kill();
+    const deadline=performance.now()+2000;
+    while(browser.exitCode===null && browser.signalCode===null && performance.now()<deadline)await delay(50);
+    assert.ok(browser.exitCode!==null || browser.signalCode!==null,`Chromium PID ${browser.pid} did not exit`);
+  }
+  if(profile)await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  browser=undefined;
+  profile=undefined;
+}
+
+async function startLayoutBrowser() {
+  const attempts=process.env.GITHUB_ACTIONS==="true"?3:1;
+  const errors=[];
+  for(let attempt=0;attempt<attempts;attempt++){
+    profile=await mkdtemp(join(tmpdir(),"pikminbee-help-layout-"));
+    const flags=["--headless=new","--no-first-run","--no-default-browser-check","--disable-extensions",
+      "--remote-debugging-address=127.0.0.1","--remote-debugging-port=0","--user-data-dir="+profile];
+    if(process.platform==="linux")flags.push("--disable-dev-shm-usage");
+    browser=spawn(chrome,[...flags,"about:blank"],{stdio:["ignore","ignore","pipe"]});
+    let diagnostic="",spawnError;
+    browser.stderr?.on("data",data=>{diagnostic=(diagnostic+data.toString("utf8")).slice(-4096)});
+    browser.once("error",error=>{spawnError=error});
+    const deadline=performance.now()+25000;
+    while(performance.now()<deadline && !spawnError && browser.exitCode===null && browser.signalCode===null){
+      try{
+        const port=(await readFile(join(profile,"DevToolsActivePort"),"utf8")).split(/\r?\n/)[0];
+        if(/^\d+$/.test(port)){
+          const response=await fetch("http://127.0.0.1:"+port+"/json/list",{signal:AbortSignal.timeout(1200)});
+          if(response.ok){
+            const page=(await response.json()).find(tab=>tab.type==="page");
+            if(page?.webSocketDebuggerUrl)return page.webSocketDebuggerUrl;
+          }
+        }
+      }catch{}
+      await delay(125);
+    }
+    errors.push(`attempt ${attempt+1}, exit ${browser.exitCode??browser.signalCode??"timeout"}: ${spawnError?.message??diagnostic.trim()}`);
+    await stopBrowser();
+  }
+  throw Error("Could not start the offline layout Chromium:\n"+errors.join("\n"));
+}
+
 try{
   const source=await readFile("app/src/main/assets/lan/index.html","utf8");
+  const controllerCss=await readFile("app/src/main/assets/lan/controller.css","utf8");
+  const controllerLink='<link rel="stylesheet" href="/controller.css">';
+  assert.ok(source.includes(controllerLink),"packaged controller stylesheet link");
   const html=source.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
+    .replace(controllerLink,()=>"<style>"+controllerCss+"</style>")
     .replace(/<link\b[^>]*rel="stylesheet"[^>]*>/gi,"")
     .replace(/<head>/i,'<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; script-src \'none\'">');
-  browser=spawn(chrome,["--headless=new","--no-first-run","--no-default-browser-check",
-    "--disable-extensions","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{stdio:"ignore"});
-  let port;
-  for(let i=0;i<100&&!port;i++){try{port=(await readFile(join(profile,"DevToolsActivePort"),"utf8")).split(/\r?\n/)[0]}catch{}if(!port)await delay(100)}
-  assert.ok(port,"Chromium CDP port");
-  const tabs=await (await fetch("http://127.0.0.1:"+port+"/json/list")).json();
-  socket=new WebSocket(tabs.find(t=>t.type==="page").webSocketDebuggerUrl);
+  socket=new WebSocket(await startLayoutBrowser());
   await new Promise((resolve,reject)=>{socket.addEventListener("open",resolve,{once:true});socket.addEventListener("error",reject,{once:true})});
   let seq=0;const pending=new Map();
   socket.addEventListener("message",e=>{const msg=JSON.parse(e.data),p=pending.get(msg.id);if(p){pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message)):p.resolve(msg.result)}});
@@ -156,7 +198,5 @@ try{
   console.log("PASS: "+states.length+" viewport cases, collapsed/expanded layout and pointer hit targets.");
 }finally{
   try{socket?.close()}catch{}
-  browser?.kill();
-  await delay(500);
-  await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200}).catch(()=>{});
+  await stopBrowser();
 }

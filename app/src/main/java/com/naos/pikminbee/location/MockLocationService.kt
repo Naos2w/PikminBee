@@ -260,7 +260,7 @@ class MockLocationService : Service() {
                     routeActive = mode != null && track.size > 1,
                     advanced = advancedMetres > 0.0,
                 )
-                pushFix(reported)
+                pushFix(point, reported)
                 if (providerActive) {
                     journal.record(point)
                     LocationStatus.selected.value = point
@@ -907,17 +907,18 @@ class MockLocationService : Service() {
             Criteria.POWER_LOW, Criteria.ACCURACY_FINE)
     }
 
-    private fun pushFix(point: Coordinate) {
+    private fun pushFix(planned: Coordinate, point: Coordinate) {
+        val fix = Location(LocationManager.GPS_PROVIDER).apply {
+            latitude = point.latitude
+            longitude = point.longitude
+            accuracy = 5f
+            time = System.currentTimeMillis()
+            elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+            altitude = 0.0
+            speed = if (phase == WalkPhase.MOVING) speedMetersPerSecond.toFloat() else 0f
+        }
         try {
-            manager.setTestProviderLocation(LocationManager.GPS_PROVIDER, Location(LocationManager.GPS_PROVIDER).apply {
-                latitude = point.latitude
-                longitude = point.longitude
-                accuracy = 5f
-                time = System.currentTimeMillis()
-                elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
-                altitude = 0.0
-                speed = if (phase == WalkPhase.MOVING) speedMetersPerSecond.toFloat() else 0f
-            })
+            manager.setTestProviderLocation(LocationManager.GPS_PROVIDER, fix)
         } catch (e: Exception) {
             Log.w("PikminBee", "Mock GPS write failed (${e.javaClass.simpleName})")
             releaseMock(
@@ -926,7 +927,9 @@ class MockLocationService : Service() {
                 displayAfterRelease = LocationStatus.WRITE_FAILED,
             )
             stopSelf()
+            return
         }
+        GpsTestReports.accepted(planned, point, fix.time)
     }
 
     /** One separate system notification on arrival; the ongoing GPS channel stays quiet. */
@@ -1073,6 +1076,7 @@ class MockLocationService : Service() {
         LocationStatus.phase.value = WalkPhase.IDLE
         LocationStatus.mode.value = null
         LocationStatus.display.value = displayAfterRelease
+        GpsTestReports.released(displayAfterRelease == LocationStatus.WRITE_FAILED)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

@@ -301,13 +301,10 @@ private fun OpenFreeMapPane(
             } else startMarker?.position = position
         }
     }
-    LaunchedEffect(map, styleVersion, stops, road, routeSegments, previewRoad, obscuredStops) {
+    LaunchedEffect(map, styleVersion, stops, obscuredStops) {
         val m = map ?: return@LaunchedEffect
         if (styleVersion == 0) return@LaunchedEffect
         stopMarkers.forEach { m.removeMarker(it.second) }
-        legLines.forEach { m.removePolyline(it) }
-        legLines = emptyList()
-        line?.let { m.removePolyline(it) }
         stopMarkers = stops.mapIndexedNotNull { index, coordinate ->
             if (index in obscuredStops) return@mapIndexedNotNull null
             index to m.addMarker(LibreMarkerOptions()
@@ -317,10 +314,20 @@ private fun OpenFreeMapPane(
                 .title("第 ${index + 1} 個目的地" +
                     if (index == stops.lastIndex) " · 終點" else " · 途經點"))
         }
+    }
+    LaunchedEffect(map, styleVersion, road, previewRoad) {
+        val m = map ?: return@LaunchedEffect
+        if (styleVersion == 0) return@LaunchedEffect
+        line?.let { m.removePolyline(it) }
         line = if (road.size >= 2) m.addPolyline(LibrePolylineOptions()
             .addAll(road.map { LibreLatLng(it.latitude, it.longitude) })
             .color(if (previewRoad) android.graphics.Color.rgb(42, 175, 211)
                 else android.graphics.Color.rgb(232, 151, 39)).width(5f)) else null
+    }
+    LaunchedEffect(map, styleVersion, road, previewRoad, routeSegments) {
+        val m = map ?: return@LaunchedEffect
+        if (styleVersion == 0) return@LaunchedEffect
+        legLines.forEach { m.removePolyline(it) }
         fun addSegment(points: List<Coordinate>, color: Int, width: Float) =
             m.addPolyline(LibrePolylineOptions().addAll(points.map { LibreLatLng(it.latitude, it.longitude) })
                 .color(color).width(width))
@@ -566,12 +573,9 @@ private fun GoogleMapsPane(
             } else startMarker?.position = position
         }
     }
-    LaunchedEffect(map, stops, road, routeSegments, previewRoad, obscuredStops) {
+    LaunchedEffect(map, stops, obscuredStops) {
         val m = map ?: return@LaunchedEffect
         stopMarkers.forEach { it.second.remove() }
-        legLines.forEach { it.remove() }
-        legLines = emptyList()
-        line?.remove()
         stopMarkers = stops.mapIndexedNotNull { index, coordinate ->
             if (index in obscuredStops) return@mapIndexedNotNull null
             m.addMarker(GoogleMarkerOptions()
@@ -582,10 +586,18 @@ private fun GoogleMapsPane(
                 .title("第 ${index + 1} 個目的地" +
                     if (index == stops.lastIndex) " · 終點" else " · 途經點"))?.let { index to it }
         }
+    }
+    LaunchedEffect(map, road, previewRoad) {
+        val m = map ?: return@LaunchedEffect
+        line?.remove()
         line = if (road.size >= 2) m.addPolyline(GooglePolylineOptions()
             .addAll(road.map { GoogleLatLng(it.latitude, it.longitude) })
             .color(if (previewRoad) android.graphics.Color.rgb(42, 175, 211)
                 else android.graphics.Color.rgb(232, 151, 39)).width(6f)) else null
+    }
+    LaunchedEffect(map, routeSegments) {
+        val m = map ?: return@LaunchedEffect
+        legLines.forEach { it.remove() }
         fun addSegment(points: List<Coordinate>, color: Int, width: Float, z: Float) =
             m.addPolyline(GooglePolylineOptions().addAll(points.map { GoogleLatLng(it.latitude, it.longitude) })
                 .color(color).width(width).zIndex(z))

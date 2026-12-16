@@ -25,17 +25,17 @@ class SavedLibraryInitializationTest {
         assertEquals(baseline, SavedLibraryFileStore(file).read())
     }
 
-    @Test fun unrepresentableInitialSnapshotDoesNotPublishAndCanBeRetried() {
+    @Test fun invalidCategoryDoesNotPublishAndCanBeRetriedWithRouteOptions() {
         val file = target()
         val route = SavedRoute("fixture", "Fixture", com.naos.pikminbee.domain.WalkMode.ROUTE,
             listOf(place.coordinate), 1L, origin = Coordinate(1.0, 1.0), loop = true)
         val store = SavedLibraryFileStore(file) { _, _ -> fail("Unexpected replacement") }
         assertThrows(IllegalArgumentException::class.java) {
-            store.initialize(baseline.copy(routes = listOf(route)))
+            store.initialize(baseline.copy(routes = listOf(route.copy(category = " invalid"))))
         }
         assertFalse(file.exists())
         assertTrue(folder.root.list()!!.isEmpty())
-        val compatible = baseline.copy(routes = listOf(route.copy(origin = null, loop = false)))
+        val compatible = baseline.copy(routes = listOf(route))
         SavedLibraryFileStore(file).initialize(compatible)
         assertEquals(compatible, SavedLibraryFileStore(file).read())
     }
