@@ -9,8 +9,8 @@ object FloatingRouteDraft {
         require(stops.size in 1..RoutePointDraft.MAX_STOPS) {
             "請先新增 1 至 ${RoutePointDraft.MAX_STOPS} 個路點"
         }
-        require(!loop || stops.size <= RoutePointDraft.MAX_STOPS - 1) {
-            "循環路線最多 ${RoutePointDraft.MAX_STOPS - 1} 個路點"
+        require(!loop || stops.size <= RoutePointDraft.MAX_LOOP_STOPS) {
+            "循環路線最多 ${RoutePointDraft.MAX_LOOP_STOPS} 個路點"
         }
         val points = buildList {
             add(origin)

@@ -18,16 +18,19 @@ class FloatingRouteDraftTest {
         assertEquals(listOf(current, first, second, current), points)
     }
 
-    @Test fun fifteenDestinationsAllowedForOneWayButLoopNeedsReturnSlot() {
-        val stops = (1..15).map {
+    @Test fun fiftyDestinationsAllowedForOneWayButLoopNeedsReturnSlot() {
+        val stops = (1..RoutePointDraft.MAX_STOPS).map {
             Coordinate(25.03 + it * .001, 121.56 + it * .001)
         }
         val planned = FloatingRouteDraft.anchors(current, stops, false)
-        assertEquals(16, planned.size)
+        assertEquals(RoutePointDraft.MAX_ANCHORS, planned.size)
         assertThrows(IllegalArgumentException::class.java) {
             FloatingRouteDraft.anchors(current, stops, true)
         }
-        assertEquals(16, FloatingRouteDraft.anchors(current, stops.take(14), true).size)
+        assertEquals(RoutePointDraft.MAX_ANCHORS, FloatingRouteDraft.anchors(current, stops.take(RoutePointDraft.MAX_LOOP_STOPS), true).size)
+        assertThrows(IllegalArgumentException::class.java) {
+            FloatingRouteDraft.anchors(current, stops + Coordinate(25.1, 121.6), false)
+        }
     }
 
     @Test fun requiresARealCurrentOrigin() {

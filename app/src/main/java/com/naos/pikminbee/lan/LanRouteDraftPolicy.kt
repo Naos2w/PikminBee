@@ -11,7 +11,7 @@ import com.naos.pikminbee.domain.WalkingGeometry
  * requests must satisfy the same limits as the native editor.
  */
 object LanRouteDraftPolicy {
-    const val MAX_ROUTE_STOPS = 15
+    const val MAX_ROUTE_STOPS = RoutePointDraft.MAX_STOPS
 
     data class Addition(
         val stops: List<Coordinate>,
@@ -24,9 +24,11 @@ object LanRouteDraftPolicy {
         current: List<Coordinate>,
         candidate: Coordinate,
         origin: Coordinate?,
+        loop: Boolean = false,
     ): Addition = when (mode) {
         WalkMode.ROUTE -> {
-            if (current.size >= MAX_ROUTE_STOPS) reject(current, "一般道路路線最多 15 點")
+            if (current.size >= RoutePointDraft.maxStops(loop))
+                reject(current, "道路路線最多 ${RoutePointDraft.maxStops(loop)} 點")
             else Addition(current + candidate, true, "已新增道路路點")
         }
         WalkMode.FLOWERS -> when {
@@ -88,9 +90,9 @@ object LanRouteDraftPolicy {
         loop: Boolean,
     ): List<Coordinate> {
         if (mode == WalkMode.FLOWERS) return FlowerMapDraft.routePoints(origin, stops, loop)
-        require(stops.size <= MAX_ROUTE_STOPS) { "一般道路路線最多 15 點" }
-        // There is only room for 16 Valhalla anchors, including a loop return.
-        require(!loop || stops.size <= 14) { "循環道路路線最多 14 個路點" }
+        require(stops.size <= RoutePointDraft.maxStops(loop)) {
+            "道路路線最多 ${RoutePointDraft.maxStops(loop)} 個路點"
+        }
         val points = buildList {
             add(origin)
             stops.forEach {
@@ -99,7 +101,7 @@ object LanRouteDraftPolicy {
             if (loop && size >= 2 &&
                 WalkingGeometry.distanceMeters(last(), origin) > 1.0) add(origin)
         }
-        require(points.size in 2..16) { "請選取至少一個不同於起點的路點" }
+        require(points.size in 2..RoutePointDraft.MAX_ANCHORS) { "請選取至少一個不同於起點的路點" }
         return points
     }
 

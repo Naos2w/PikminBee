@@ -544,7 +544,7 @@ $("web-settings-close").addEventListener("click", () => {
 });
 $("mode-help").addEventListener("click",()=>{
   $("mode-help-heading").textContent=settingsOpen?"設定說明":mode==="ROUTE"?"路線操作說明":"瞬移操作說明";
-  $("mode-help-body").textContent=settingsOpen?"外觀設定只套用到目前瀏覽器。手機專屬設定在 Android App 管理；真實位置需手機明確同意，快照有效 30 分鐘。Wi-Fi 僅限可信私人網路，HTTP 未加密。":mode==="ROUTE"?"選取起點及路點，按加入、規劃並確認道路，再開始。最多 15 點，循環 14 點；行走中路點唯讀。按住路點左側手柄拖移；點座標查看、右側刪除；地圖路點可重新選擇。":"地圖選點或貼上 DD、DMS、DDM 座標。選點只改變選取位置，確認後才瞬移；恢復真實 GPS 會停止模擬。";
+  $("mode-help-body").textContent=settingsOpen?"外觀設定只套用到目前瀏覽器。手機專屬設定在 Android App 管理；真實位置需手機明確同意，快照有效 30 分鐘。Wi-Fi 僅限可信私人網路，HTTP 未加密。":mode==="ROUTE"?"選取起點及路點，按加入、規劃並確認道路，再開始。最多 "+routeLimit(false)+" 點，循環 "+routeLimit(true)+" 點；行走中路點唯讀。按住路點左側手柄拖移；點座標查看、右側刪除；地圖路點可重新選擇。":"地圖選點或貼上 DD、DMS、DDM 座標。選點只改變選取位置，確認後才瞬移；恢復真實 GPS 會停止模擬。";
   $("mode-help-dialog").showModal();
 });
 $("close-mode-help").addEventListener("click",()=>$("mode-help-dialog").close());
@@ -1519,6 +1519,11 @@ async function reverseRoute(undo) {
 $("reverse-route").addEventListener("click", () => reverseRoute(false));
 $("undo-route-reversal").addEventListener("click", () => reverseRoute(true));
 
+// Server capability is authoritative; retain compatibility with older server snapshots.
+function routeLimit(loop) {
+  const limit = loop ? latest?.routeMaxLoopStops : latest?.routeMaxStops;
+  return Number.isSafeInteger(limit) && limit > 0 ? limit : (loop ? 14 : 15);
+}
 function updateRouteControls() {
   updateRouteCameraControl();
   const navigating = mode === "ROUTE";
@@ -1532,7 +1537,7 @@ function updateRouteControls() {
   const hasPreview = !!prepared?.id && prepared.loop === loop;
   const ready = hasPreview && prepared.canStart !== false;
   const needSnap = ready && prepared.maxSnapMetres > 40;
-  const max = loop ? 14 : 15;
+  const max = routeLimit(loop);
   $("pointcount").textContent = stops.length + " / " + max + " 個路點";
   renderRouteOrder();
   $("originlabel").textContent = hasOrigin ? "目前起點：" +

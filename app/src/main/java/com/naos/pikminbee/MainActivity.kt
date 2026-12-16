@@ -1111,7 +1111,7 @@ private fun PikminBeeScreen() {
             planning -> "規劃中，路點已鎖定"
             walkPhase == WalkPhase.MOVING || walkPhase == WalkPhase.PAUSED -> "停止行走後可編輯路點"
             routeEditingStopIndex != null -> "點地圖重選第 ${(routeEditingStopIndex ?: 0) + 1} 點"
-            roadStops.size >= RoutePointDraft.MAX_STOPS -> "路點已滿，可規劃路線"
+            roadStops.size >= RoutePointDraft.maxStops(routeDraft.loop) -> "路點已滿，可規劃路線"
             else -> "點地圖加入第 ${roadStops.size + 1} 點"
         }
         // Keep one native map instance after the first map visit. Settings and
@@ -1271,7 +1271,7 @@ private fun PikminBeeScreen() {
                             } else {
                                 val edit = RoutePointDraft.select(
                                     roadStops, routePlanOrigin, point,
-                                    routeEditingStopIndex,
+                                    routeEditingStopIndex, loop = routeDraft.loop,
                                 )
                                 when (edit.outcome) {
                                     RoutePointDraft.Outcome.ADDED -> {
@@ -1289,7 +1289,7 @@ private fun PikminBeeScreen() {
                                     RoutePointDraft.Outcome.TOO_CLOSE_TO_ORIGIN ->
                                         message = "此位置太接近目前起點，請選擇其他位置"
                                     RoutePointDraft.Outcome.FULL ->
-                                        message = "最多 ${RoutePointDraft.MAX_STOPS} 個目的地"
+                                        message = "最多 ${RoutePointDraft.maxStops(routeDraft.loop)} 個目的地"
                                     RoutePointDraft.Outcome.INVALID_INDEX -> {
                                         routeEditingStopIndex = null
                                         message = "路點已變更，請重新點選"
@@ -1415,8 +1415,8 @@ private fun PikminBeeScreen() {
                                     snapMetres = preparedRoute?.maxSnapMetres ?: 0.0,
                                     loop = routeDraft.loop,
                                     onLoopChange = { next ->
-                                        if (next && routeDraft.stops.size > 14)
-                                            message = "循環預覽最多 14 個目的地"
+                                        if (next && routeDraft.stops.size > RoutePointDraft.MAX_LOOP_STOPS)
+                                            message = "循環預覽最多 ${RoutePointDraft.MAX_LOOP_STOPS} 個目的地"
                                         else if (!prefs.saveRouteOptionsIfCurrent(routeDraft.revision, routeDraft.origin, next))
                                             message = "路線已變更，請重新確認"
                                     },
