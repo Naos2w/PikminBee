@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -85,6 +86,8 @@ internal fun FavouritesPanel(
     onBackfill: (Long?) -> Unit,
     placeSort: SavedPlaceListPolicy.Sort,
     onPlaceSort: (SavedPlaceListPolicy.Sort) -> Unit,
+    groupByCountry: Boolean,
+    onGroupByCountry: (Boolean) -> Unit,
     routeSort: SavedRouteListPolicy.Sort,
     onRouteSort: (SavedRouteListPolicy.Sort) -> Unit,
     routeContent: @Composable (List<SavedRoute>, Boolean) -> Unit,
@@ -109,6 +112,20 @@ internal fun FavouritesPanel(
     }
     val display = remember(places, search, placeSort) {
         SavedPlaceListPolicy.display(places, search, placeSort)
+    }
+    val countryGroups = remember(display, groupByCountry) {
+        if (groupByCountry) SavedPlaceListPolicy.byCountry(display).entries.sortedBy { it.key == null }
+        else emptyList()
+    }
+    val groupedDisplay = remember(display, countryGroups) {
+        if (countryGroups.isEmpty()) display else countryGroups.flatMap { it.value }
+    }
+    val countryHeadings = remember(countryGroups) {
+        countryGroups.associate { (code, group) ->
+            val country = if (code == null) "未知國家或地區"
+                else group.firstNotNullOfOrNull { it.countryName?.trim()?.takeIf(String::isNotEmpty) } ?: code
+            group.first().id to country
+        }
     }
     val displayedRoutes = remember(routes, search, routeSort) {
         SavedRouteListPolicy.display(routes, search, routeSort)
@@ -188,6 +205,8 @@ internal fun FavouritesPanel(
                             foreground = foreground,
                             placeSort = placeSort,
                             onPlaceSort = onPlaceSort,
+                            groupByCountry = groupByCountry,
+                            onGroupByCountry = onGroupByCountry,
                             routeSort = routeSort,
                             onRouteSort = onRouteSort,
                         )
@@ -215,7 +234,12 @@ internal fun FavouritesPanel(
                         Text(if (search.isNotEmpty()) "沒有符合搜尋條件的地點" else "尚無收藏地點",
                             color = muted, fontSize = 13.sp)
                     }
-                    items(display, key = { "place-${it.id}" }) { place ->
+                    items(groupedDisplay, key = { "place-${it.id}" }) { place ->
+                        countryHeadings[place.id]?.let { country ->
+                            Text(country, color = foreground, fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+                                    .semantics { heading() })
+                        }
                         val flag = remember(flagCache, place.countryCode) {
                             flagCache.getOrLoad(place.countryCode) { path ->
                                 runCatching {
@@ -342,6 +366,8 @@ private fun FavouriteSortButton(
     foreground: Color,
     placeSort: SavedPlaceListPolicy.Sort,
     onPlaceSort: (SavedPlaceListPolicy.Sort) -> Unit,
+    groupByCountry: Boolean,
+    onGroupByCountry: (Boolean) -> Unit,
     routeSort: SavedRouteListPolicy.Sort,
     onRouteSort: (SavedRouteListPolicy.Sort) -> Unit,
 ) {
@@ -393,6 +419,12 @@ private fun FavouriteSortButton(
                     onClick = { menuOpen = false; choose() },
                 )
             }
+            if (!showingRoutes) DropdownMenuItem(
+                text = { Text("依國家分組") },
+                modifier = Modifier.semantics { selected = groupByCountry },
+                trailingIcon = { if (groupByCountry) NaosActionIcon(NaosActionGlyph.DONE, foreground) },
+                onClick = { menuOpen = false; onGroupByCountry(!groupByCountry) },
+            )
         }
     }
 }

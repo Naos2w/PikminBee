@@ -297,6 +297,7 @@ body.remote-active[data-mode="settings"]:not([data-device="mobile"]) #control-pa
 .saved-sort-options button{display:flex;width:100%;min-height:44px;justify-content:space-between;align-items:center;gap:8px;text-align:left;border-color:transparent;background:transparent;white-space:nowrap}
 .saved-sort-options button[aria-pressed="true"]{color:var(--accent)}
 .saved-sort-options button[aria-pressed="true"]::after{content:"✓" / ""}
+.saved-country-heading{margin:5px 4px 0;font-size:13px;font-weight:600;color:var(--text)}
 @media(max-width:480px){
  .saved-sort summary{width:44px;padding:0}
  .saved-sort-label{display:none}
@@ -919,6 +920,7 @@ body.remote-active[data-device="mobile"] .map-status-stack .location-details{
     <button type="button" data-sort="existing" class="hidden" aria-pressed="false">原本順序</button>
     <button type="button" data-sort="newest" aria-pressed="true">最近新增</button>
     <button type="button" data-sort="name" aria-pressed="false">名稱</button>
+    <button type="button" id="saved-group-country" aria-pressed="false">依國家分組</button>
    </div>
   </details>
  </div>

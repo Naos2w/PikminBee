@@ -1894,6 +1894,7 @@ const savedSortMenu=$("saved-sort");
 const savedSortTrigger=savedSortMenu.querySelector("summary");
 const savedSortPopup=savedSortMenu.querySelector(".saved-sort-options");
 const savedSortOptions=[...savedSortMenu.querySelectorAll("button[data-sort]")];
+let savedPlacesGroupedByCountry=false;
 function positionSavedSort() {
   if(!savedSortMenu.open) return;
   const gap=5, viewportPadding=8;
@@ -1965,11 +1966,38 @@ function renderSaved() {
     option.classList.toggle("hidden",sort==="existing"&&savedTab==="places");
     option.setAttribute("aria-pressed",String(sort===savedSorts[savedTab]));
   }
+  $("saved-group-country").classList.toggle("hidden",savedTab!=="places");
+  $("saved-group-country").setAttribute("aria-pressed",String(savedPlacesGroupedByCountry));
   if (!savedRecords) {list.textContent="正在讀取收藏…";return;}
   if(savedTab==="places") {
+    const countryHeadings=new Map();
+    if(savedPlacesGroupedByCountry) {
+      const groups=new Map();
+      for(const place of places) {
+        const code=String(place.countryCode||"").trim();
+        const country=/^[A-Za-z]{2}$/.test(code) ? code.toUpperCase() : "";
+        if(!groups.has(country)) groups.set(country,[]);
+        groups.get(country).push(place);
+      }
+      const knownGroups=[...groups.entries()].filter(([code])=>code);
+      if(groups.has("")) knownGroups.push(["",groups.get("")]);
+      places.length=0;
+      for(const [code,group] of knownGroups) {
+        const heading=code ? group.find(item=>typeof item.countryName==="string"&&item.countryName.trim())?.countryName.trim() || code
+          : "未知國家或地區";
+        countryHeadings.set(group[0].id,heading);
+        places.push(...group);
+      }
+    }
     for (const place of places) {
       if (!Number.isFinite(place?.position?.lat) ||
           !Number.isFinite(place?.position?.lon)) continue;
+      const countryHeading=countryHeadings.get(place.id);
+      if(countryHeading) {
+        const heading=labelledText(countryHeading,"h3");
+        heading.className="saved-country-heading";
+        list.append(heading);
+      }
       const card=document.createElement("article"); card.className="saved-card saved-place-card";
       const name=place.name||"未命名位置";
       const coordinate=place.position.lat.toFixed(6)+", "+place.position.lon.toFixed(6);
@@ -2249,6 +2277,13 @@ window.addEventListener("resize",positionSavedSort);
 $("saved-dialog").addEventListener("close",()=>{savedSortMenu.open=false;});
 for(const option of savedSortOptions) option.addEventListener("click",()=>{
   savedSorts[savedTab]=option.dataset.sort;
+  savedSortMenu.open=false;
+  $("saved-list").scrollTop=0;
+  renderSaved();
+  savedSortTrigger.focus();
+});
+$("saved-group-country").addEventListener("click",()=>{
+  savedPlacesGroupedByCountry=!savedPlacesGroupedByCountry;
   savedSortMenu.open=false;
   $("saved-list").scrollTop=0;
   renderSaved();

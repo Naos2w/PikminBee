@@ -409,8 +409,23 @@ try{
   await searchSaved("東京");
   assert.deepEqual(await placeNames(),[byPlaceName[1]]);
   await searchSaved("");
+  const toggleCountryGroups=()=>evaluate("document.querySelector('#saved-sort summary').click();document.querySelector('#saved-group-country').click();true");
+  const countryHeadings=()=>evaluate("[...document.querySelectorAll('.saved-country-heading')].map(n=>n.textContent)");
+  await toggleCountryGroups();
+  assert.deepEqual(await countryHeadings(),["台灣","日本","未知國家或地區"]);
+  assert.deepEqual(await placeNames(),byPlaceName,"country grouping retains the selected per-group order");
+  await searchSaved("東京");
+  assert.deepEqual(await countryHeadings(),["日本"]);
+  assert.deepEqual(await placeNames(),[byPlaceName[1]]);
+  await searchSaved("");
   await evaluate("document.querySelector('#saved-tab-routes').click();true");
   assert.equal(await currentSort(),"existing");
+  assert.equal(await evaluate("document.querySelector('#saved-group-country').classList.contains('hidden')"),true);
+  await evaluate("document.querySelector('#saved-tab-places').click();true");
+  assert.deepEqual(await countryHeadings(),["台灣","日本","未知國家或地區"]);
+  await toggleCountryGroups();
+  assert.deepEqual(await countryHeadings(),[]);
+  await evaluate("document.querySelector('#saved-tab-routes').click();true");
   await call("Emulation.setDeviceMetricsOverride",{width:568,height:320,deviceScaleFactor:1,mobile:true});
   await evaluate("document.querySelector('#saved-sort summary').click();true");
   const landscapeSortTarget=()=>evaluate(`(()=>{

@@ -253,6 +253,7 @@ private fun PikminBeeScreen() {
     var places by remember { mutableStateOf(prefs.places()) }
     var showFavourites by rememberSaveable { mutableStateOf(false) }
     var favouritePlaceSort by rememberSaveable { mutableStateOf(SavedPlaceListPolicy.Sort.NEWEST) }
+    var favouritePlacesGrouped by rememberSaveable { mutableStateOf(false) }
     var favouriteRouteSort by rememberSaveable { mutableStateOf(SavedRouteListPolicy.Sort.EXISTING) }
     var backfillingPlaces by remember { mutableStateOf(false) }
     var backfillResult by remember { mutableStateOf("") }
@@ -1560,6 +1561,8 @@ private fun PikminBeeScreen() {
                     routes = savedRoutes,
                     placeSort = favouritePlaceSort,
                     onPlaceSort = { favouritePlaceSort = it },
+                    groupByCountry = favouritePlacesGrouped,
+                    onGroupByCountry = { favouritePlacesGrouped = it },
                     routeSort = favouriteRouteSort,
                     onRouteSort = { favouriteRouteSort = it },
                     foreground = foreground,
