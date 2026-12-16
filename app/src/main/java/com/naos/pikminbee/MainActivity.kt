@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
@@ -1640,7 +1641,7 @@ private fun PikminBeeScreen() {
                                 selectionExplicit = true
                                 coordinateInput = origin.label()
                                 focusMapPoint(origin)
-                                message = "已選取收藏的原起點，按瞬移即可前往"
+                                Toast.makeText(context, "已選取原起點，按右側箭頭即可瞬移", Toast.LENGTH_LONG).show()
                             },
                             onExport = { route ->
                                 routeLibraryFeedback = ""
