@@ -357,6 +357,7 @@ class AppPreferences(private val context: Context) {
     fun saveRouteDraftIfCurrent(expectedRevision: Long, points: List<Coordinate>): Boolean =
         synchronized(RouteDraftState) {
             if (!RouteDraftState.canCommit(expectedRevision)) return@synchronized false
+            if (points.size > RoutePointDraft.maxStops(RouteDraftState.snapshot().loop)) return@synchronized false
             saveRouteDraft(points)
             true
         }
@@ -365,6 +366,7 @@ class AppPreferences(private val context: Context) {
         synchronized(RouteDraftState) {
             if (!RouteDraftState.canCommit(expectedRevision)) return@synchronized false
             val stops = RouteDraftState.snapshot().stops
+            if (stops.size > RoutePointDraft.maxStops(loop)) return@synchronized false
             persistRouteDraft(stops, origin, loop)
             RouteDraftState.publish(stops, origin, loop)
             true
@@ -417,7 +419,8 @@ class AppPreferences(private val context: Context) {
 
     private fun loadPoints(key: String): List<Coordinate> = runCatching {
         val json = JSONArray(prefs.getString(key, "[]") ?: "[]")
-        if (json.length() > 15) return@runCatching emptyList()
+        val limit = if (key == "route_draft") RoutePointDraft.MAX_STOPS else 15
+        if (json.length() > limit) return@runCatching emptyList()
         (0 until json.length()).mapNotNull { index ->
             val item = json.optJSONObject(index) ?: return@mapNotNull null
             runCatching { Coordinate(item.getDouble("lat"), item.getDouble("lon")) }.getOrNull()
@@ -432,7 +435,7 @@ class AppPreferences(private val context: Context) {
 
     /** Keep the legacy waypoint JSON format; write the associated draft options in one edit. */
     private fun persistRouteDraft(points: List<Coordinate>, origin: Coordinate?, loop: Boolean) {
-        require(points.size <= RoutePointDraft.MAX_STOPS)
+        require(points.size <= RoutePointDraft.maxStops(loop))
         val json = JSONArray()
         points.forEach { json.put(JSONObject().put("lat", it.latitude).put("lon", it.longitude)) }
         val edit = prefs.edit().putString("route_draft", json.toString())
