@@ -24,6 +24,7 @@ internal object SavedPlacePreferencesCodec {
                 city = optional("city"),
                 timeZoneId = optional("timeZoneId"),
                 createdAtMillis = item.optLong("createdAt", id),
+                category = item.opt("category") as? String,
             )
         }
     }.getOrDefault(emptyList())
@@ -37,6 +38,7 @@ internal object SavedPlacePreferencesCodec {
                     .put("countryName", place.countryName ?: JSONObject.NULL)
                     .put("city", place.city ?: JSONObject.NULL)
                     .put("timeZoneId", place.timeZoneId ?: JSONObject.NULL)
+                    .put("category", place.category)
                     .put("createdAt", place.createdAtMillis))
             }
         }

@@ -21,7 +21,17 @@ internal class SavedLibraryRestorePlan private constructor(
 
     val hasChanges: Boolean get() = !baseline.contentEquals(candidate)
 
+    data class Review(
+        val preview: SavedDataRestorePreview.Result,
+        val plan: SavedLibraryRestorePlan?,
+    )
+
     companion object {
+        fun review(existing: SavedDataBackupCodec.Snapshot, backup: SavedDataBackupCodec.Snapshot): Review {
+            val preview = SavedDataRestorePreview.inspect(existing.places, existing.routes, backup.places, backup.routes)
+            return Review(preview, if (preview.canProceed) prepare(existing, backup) else null)
+        }
+
         fun prepare(
             existing: SavedDataBackupCodec.Snapshot,
             backup: SavedDataBackupCodec.Snapshot,

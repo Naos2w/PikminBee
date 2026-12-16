@@ -19,8 +19,10 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 const assets = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/controller.js': ['controller.js', 'application/javascript; charset=utf-8'],
+  '/controller.css': ['controller.css', 'text/css; charset=utf-8'],
   '/coordinate-format.mjs': ['coordinate-format.mjs', 'application/javascript; charset=utf-8'],
   '/map-ui-policy.mjs': ['map-ui-policy.mjs', 'application/javascript; charset=utf-8'],
+  '/saved-library.mjs': ['saved-library.mjs', 'application/javascript; charset=utf-8'],
   '/bright-dark-palette.json': ['bright-dark-palette.json', 'application/json; charset=utf-8'],
   '/vendor/maplibre-gl.mjs': ['vendor/maplibre-gl/maplibre-gl.mjs', 'application/javascript; charset=utf-8'],
   '/vendor/maplibre-gl-worker.mjs': ['vendor/maplibre-gl/maplibre-gl-worker.mjs', 'application/javascript; charset=utf-8'],
@@ -200,6 +202,38 @@ createServer(async (req,res)=>{
   if(req.method==='GET'&&url==='/api/saved'){
     send(res,{places:previewPlaces,routes:previewRoutes,
       enrichmentBusy:false,enrichmentNote:"本機合成資料測試完成"});return;
+  }
+  if(req.method==='POST'&&url==='/api/saved/library/batch'){
+    const data=await readBody(req);
+    const records=data.library==='places'?previewPlaces:previewRoutes;
+    const selected=records.filter(item=>data.ids.includes(String(item.id)));
+    if(!selected.length||selected.length!==data.ids.length){send(res,{error:'合成選取已失效'},409);return;}
+    if(data.action==='category')selected.forEach(item=>{item.category=data.category;});
+    else if(data.action==='delete'&&data.confirmedCount===selected.length){
+      const remaining=records.filter(item=>!selected.includes(item));
+      if(data.library==='places')previewPlaces=remaining;
+      else previewRoutes=remaining;
+    }else{send(res,{error:'合成刪除尚未確認'},400);return;}
+    send(res,{changed:true});return;
+  }
+  if(req.method==='POST'&&url.startsWith('/api/saved/library/')){
+    const data=await readBody(req);
+    const phase=url.split('/').at(-1);
+    if(phase==='begin'){send(res,{id:'synthetic-backup',chunkBytes:4096});return;}
+    if(data.id!=='synthetic-backup'){send(res,{error:'無效的合成備份'},409);return;}
+    if(phase==='chunk'){
+      const received=Buffer.from(data.data,'base64').length+data.offset;
+      send(res,{received});return;
+    }
+    if(phase==='preview'){
+      send(res,{places:{new:1,identical:0,conflicting:0},
+        routes:{new:0,identical:1,conflicting:0},blockers:[],canApply:true});return;
+    }
+    if(phase==='confirm'){
+      previewPlaces.push({id:9231,name:"備份帶入的合成收藏",position:{lat:25.02,lon:121.51},category:"備份分類"});
+      send(res,{changed:true});return;
+    }
+    if(phase==='cancel'){send(res,{});return;}
   }
   if(req.method==='POST'&&['/api/saved/route/add','/api/saved/route/rename','/api/saved/route/delete','/api/saved/load','/api/route/options','/api/route/cancel-preview'].includes(url)){
     const data=await readBody(req);

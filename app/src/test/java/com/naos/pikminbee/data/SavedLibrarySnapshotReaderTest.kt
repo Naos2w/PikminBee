@@ -47,18 +47,12 @@ class SavedLibrarySnapshotReaderTest {
 
     @Test fun longerRouteSurvivesPreferencesSnapshotAndBackupRoundTrip() {
         val stops = (1..25).map { Coordinate(20.0 + it * .001, 110.0) }
-        val saved = SavedRoute.create("Synthetic", WalkMode.ROUTE, stops, Coordinate(20.0, 110.0))
+        val saved = SavedRoute.create("Synthetic", WalkMode.ROUTE, stops, Coordinate(20.0, 110.0), loop = true)
+            .copy(category = "步道")
         val modernJson = SavedRoutePreferencesCodec.encode(listOf(saved))
         assertEquals(listOf(saved), SavedRoutePreferencesCodec.decode(modernJson))
-        // The strict legacy snapshot/backup format deliberately rejects modern
-        // origin/loop fields rather than silently dropping them.
-        rejects(null, modernJson)
-        val legacyJson = org.json.JSONArray(modernJson).apply {
-            getJSONObject(0).remove("origin")
-            getJSONObject(0).remove("loop")
-        }.toString()
-        val snapshot = SavedLibrarySnapshotReader.read(null, legacyJson)
-        assertEquals(listOf(saved.copy(origin = null)), snapshot.routes)
+        val snapshot = SavedLibrarySnapshotReader.read(null, modernJson)
+        assertEquals(listOf(saved), snapshot.routes)
         assertEquals(snapshot, SavedDataBackupCodec.decode(SavedDataBackupCodec.encode(snapshot)))
     }
 

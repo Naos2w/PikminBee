@@ -16,7 +16,6 @@ import com.naos.pikminbee.data.RouteDraftState
 import com.naos.pikminbee.domain.RoutePointDraft
 import com.naos.pikminbee.data.RoutePlanningNotice
 import com.naos.pikminbee.domain.PreparedWalkingRoute
-import com.naos.pikminbee.domain.WalkingGeometry
 import com.naos.pikminbee.domain.WalkPhase
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -85,12 +84,31 @@ object LanWifiAddress {
  */
 class LanController(private val context: Context) {
     private val prefs = AppPreferences(context)
+    private val assets = LanAssets(context.assets)
     private val installedVersion = InstalledAppVersion.read(context)
     private val placeLookup = PlaceLookup(context)
     private val pairing = LanPairing()
+    private val savedLibrary = LanSavedLibrary(
+        prefs.savedLibrary::savedLibrarySnapshot, prefs.savedLibrary::restoreSavedLibrary, prefs.savedLibrary::editSavedLibrary,
+        { pairing.authorised(it.token, it.remoteAddress) },
+    )
+    private val sessionEndpoints = LanSessionEndpoints(pairing,
+        onPending = { device, notice ->
+            LanStatus.display.value = LanStatus.display.value.copy(pendingDevice = device, note = notice)
+            refreshConnectionDisplay()
+        },
+        onApproved = { status ->
+            savedLibrary.clear()
+            applyPairingConsent(status)
+            refreshConnectionDisplay()
+        },
+    )
     private val rateLimiter = LanRateLimiter()
     private val starting = AtomicBoolean(false)
-    private data class WebPreview(val id: String, val route: PreparedWalkingRoute, val draftRevision: Long)
+    private data class WebPreview(val id: String, val route: PreparedWalkingRoute, val draftRevision: Long) {
+        val wireGeometry by lazy { LanRouteGeometry.preview(route.geometry) }
+    }
+    private val routeWire = LanRouteGeometry()
     private val previews = ConcurrentHashMap<WalkMode, WebPreview>()
     private data class PendingPlaceLookup(
         val coordinate: Coordinate, val requestedAtMillis: Long,
@@ -162,6 +180,7 @@ class LanController(private val context: Context) {
     fun disconnectBrowser() {
         if (server == null) return
         pairing.disconnect()
+        savedLibrary.clear()
         revokePhysicalSharing("已撤銷瀏覽器授權；可重新配對")
         refreshConnectionDisplay()
     }
@@ -246,6 +265,7 @@ class LanController(private val context: Context) {
         server = null
         bound = null
         pairing.revoke()
+        savedLibrary.clear()
         LanStatus.display.value = LanDisplay(note = reason, connection = LanConnection(
             if (reason.contains("斷線") || reason.contains("切換")) LanConnectionPhase.ERROR
             else LanConnectionPhase.CLOSED))
@@ -253,6 +273,7 @@ class LanController(private val context: Context) {
 
     fun checkNetwork() {
         if (server == null) return
+        savedLibrary.expire()
         refreshConnectionDisplay()
         synchronized(this) {
             if (physicalShareSessionToken != null &&
@@ -277,96 +298,10 @@ class LanController(private val context: Context) {
         if (req.path.startsWith("/api/") && !rateLimiter.allow(req.remoteAddress)) {
             return error(429, "操作過於頻繁，請稍後再試")
         }
-        if (req.method == "GET" && req.path == "/") {
-            return asset("lan/index.html", "text/html; charset=utf-8")
-        }
-        if (req.method == "GET" && req.path == "/controller.js") {
-            return asset("lan/controller.js", "application/javascript; charset=utf-8")
-        }
-        if (req.method == "GET" && req.path == "/bright-dark-palette.json") {
-            return asset("lan/bright-dark-palette.json", "application/json; charset=utf-8")
-        }
-        if (req.method == "GET" && req.path == "/map-ui-policy.mjs") {
-            return asset("lan/map-ui-policy.mjs", "application/javascript; charset=utf-8")
-        }
-        if (req.method == "GET" && req.path == "/coordinate-format.mjs") {
-            return asset("lan/coordinate-format.mjs", "application/javascript; charset=utf-8")
-        }
-        // Only two-letter flag filenames are served; no arbitrary asset paths.
-        if (req.method == "GET" && req.path.matches(Regex("/flags/[a-z]{2}\\.png"))) {
-            return runCatching {
-                LanReply(200, "", "image/png",
-                    binaryBody = context.assets.open("lan${req.path}").use { it.readBytes() })
-            }.getOrElse { error(404, "國旗圖片不存在") }
-        }
-        if (req.method == "GET" && req.path == "/vendor/maplibre-gl.mjs") {
-            return asset("lan/vendor/maplibre-gl/maplibre-gl.mjs", "application/javascript; charset=utf-8")
-        }
-        // MapLibre GL 6.x uses a dedicated ES-module worker for vector tiles.
-        // Serve the exact same-version local worker, never an external CDN URL.
-        if (req.method == "GET" && req.path == "/vendor/maplibre-gl-worker.mjs") {
-            return asset("lan/vendor/maplibre-gl/maplibre-gl-worker.mjs",
-                "application/javascript; charset=utf-8")
-        }
-        if (req.method == "GET" && req.path == "/vendor/maplibre-gl.css") {
-            return asset("lan/vendor/maplibre-gl/maplibre-gl.css", "text/css; charset=utf-8")
-        }
-        if (req.method == "POST" && req.path == "/api/pair") {
-            val json = parse(req.body) ?: return error(400, "JSON 無效")
-            val pin = json.optString("pin")
-            if (!pin.matches(Regex("[0-9]{6}"))) return error(400, "請輸入六位數配對碼")
-            val result = pairing.pair(req.remoteAddress, pin, json.optString("deviceName"))
-            if (result.locked) return error(423, "配對嘗試過多或已有待核准裝置")
-            if (result.pendingId == null) return error(401, "配對碼錯誤")
-            val pending = pairing.pendingDevice()
-            LanStatus.display.value = LanStatus.display.value.copy(
-                pendingDevice = pending?.let { "${it.name} · ${it.address}" }.orEmpty(),
-                note = "新裝置要求連線，請在手機上核准或拒絕")
-            refreshConnectionDisplay()
-            return acceptedJson(JSONObject().put("pendingId", result.pendingId).toString())
-        }
-        if (req.method == "GET" && req.path == "/api/pair/status") {
-            val status = pairing.poll(req.remoteAddress, req.pendingId)
-            return when (status.state) {
-                "approved" -> {
-                    // The new browser gets only the choice explicitly confirmed for its request.
-                    applyPairingConsent(status)
-                    refreshConnectionDisplay()
-                    ok(JSONObject().put("token", status.token)
-                        .put("expiresInSeconds", pairing.sessionDurationSeconds).toString())
-                }
-                "pending" -> acceptedJson(JSONObject().put("status", "pending").toString())
-                else -> error(403, "裝置尚未核准、已拒絕或配對已過期")
-            }
-        }
+        assets.reply(req)?.let { return it }
+        sessionEndpoints.initialPairing(req)?.let { return it }
         if (!pairing.authorised(req.token, req.remoteAddress)) return error(401, "請在手機取得配對碼後重新連線")
-        if (req.method == "POST" && req.path == "/api/session/renew") {
-            val renewal = pairing.requestRenewal(req.token, req.remoteAddress)
-            if (renewal.pendingId == null)
-                return error(409, "已有待核准請求，或目前會話不允許續期")
-            LanStatus.display.value = LanStatus.display.value.copy(
-                pendingDevice = "續期目前裝置 · ${req.remoteAddress}",
-                note = "網頁要求再延長 2 小時；須在手機明確核准")
-            refreshConnectionDisplay()
-            return acceptedJson(JSONObject().put("pendingId", renewal.pendingId).toString())
-        }
-        if (req.method == "POST" && req.path == "/api/session/renew/status") {
-            val body = parse(req.body) ?: return error(400, "續期請求無效")
-            val renewal = pairing.pollRenewal(
-                req.remoteAddress, body.optString("pendingId"), req.token
-            )
-            return when (renewal.state) {
-                "approved" -> {
-                    // Renewed tokens get only the new explicit on-phone choice.
-                    applyPairingConsent(renewal)
-                    refreshConnectionDisplay()
-                    ok(JSONObject().put("token", renewal.token)
-                        .put("expiresInSeconds", pairing.sessionDurationSeconds).toString())
-                }
-                "pending" -> acceptedJson(JSONObject().put("status", "pending").toString())
-                else -> error(403, "續期已拒絕、逾時或原本會話失效")
-            }
-        }
+        sessionEndpoints.renewal(req)?.let { return it }
         if (req.path.startsWith("/api/flowers/"))
             return error(410, "尋花模式已移除；舊資料仍保留在手機上")
         if (req.method == "GET" && req.path == "/api/state") {
@@ -376,6 +311,7 @@ class LanController(private val context: Context) {
             return ok(snapshot(req.token, req.remoteAddress))
         }
         if (req.method == "GET" && req.path == "/api/saved") return ok(savedSnapshot())
+        savedLibrary.handle(req)?.let { return it }
         if (req.method != "POST") return error(404, "找不到操作")
         return when (req.path) {
             "/api/teleport" -> {
@@ -900,6 +836,7 @@ class LanController(private val context: Context) {
                     .put("countryName", item.countryName ?: JSONObject.NULL)
                     .put("city", item.city ?: JSONObject.NULL)
                     .put("timeZoneId", item.timeZoneId ?: JSONObject.NULL)
+                    .put("category", item.category ?: JSONObject.NULL)
                     .put("createdAtMillis", item.createdAtMillis))
             }
         }
@@ -907,6 +844,7 @@ class LanController(private val context: Context) {
             prefs.savedRoutes().take(100).forEach { item ->
                 put(JSONObject().put("id", item.id).put("name", item.name)
                     .put("mode", item.mode.name)
+                    .put("category", item.category ?: JSONObject.NULL)
                     .put("createdAtMillis", item.createdAtMillis)
                     .put("origin", item.origin?.let(::encoded) ?: JSONObject.NULL)
                     .put("loop", item.loop)
@@ -920,19 +858,9 @@ class LanController(private val context: Context) {
             .put("enrichmentNote", placeEnrichmentNote).toString()
     }
 
-    private fun asset(path: String, mime: String): LanReply = runCatching {
-        LanReply(200, context.assets.open(path).bufferedReader(Charsets.UTF_8).use { it.readText() }, mime)
-    }.getOrElse { error(404, "缺少控制頁面") }
-
     private fun snapshot(requesterToken: String?, requesterPeer: String): String {
-        fun coordinates(items: List<Coordinate>): JSONArray = JSONArray().apply {
-            items.forEach { put(JSONObject().put("lat", it.latitude).put("lon", it.longitude)) }
-        }
         val position = LocationStatus.selected.value
         val geometry = LocationStatus.geometry.value
-        val path = if (geometry.size > 250)
-            geometry.filterIndexed { index, _ -> index % (geometry.size / 250 + 1) == 0 } +
-                geometry.last() else geometry
         val draft = RouteDraftState.snapshot()
         val routeStates = JSONObject()
         for (mode in WalkMode.entries) {
@@ -941,30 +869,23 @@ class LanController(private val context: Context) {
             if (candidate != null && prepared != null && candidate.id != usedPreviewId &&
                 candidate.draftRevision == draft.revision && !RouteDraftState.planning.value &&
                 PreparedRouteState.get(mode) === prepared && prepared.matchesDraft(draft.stops, draft.loop)) {
-                val sampled = prepared.geometry
-                val shown = if (sampled.size > 350)
-                    sampled.filterIndexed { index, _ -> index % (sampled.size / 350 + 1) == 0 } +
-                        sampled.last()
-                else sampled
+                val wire = candidate.wireGeometry
                 routeStates.put(mode.name, JSONObject()
                     .put("id", candidate.id)
                     .put("loop", prepared.loop)
                     .put("canStart", prepared.isCurrent(origin(), draft.stops, draft.loop))
                     .put("maxSnapMetres", prepared.maxSnapMetres)
                     .put("originSnapMetres", prepared.originSnapMetres)
-                    .put("distanceMetres", WalkingGeometry.lengthMeters(prepared.geometry))
-                    .put("geometry", coordinates(shown)))
+                    .put("distanceMetres", wire.distanceMetres)
+                    .put("geometry", wire.geometry))
             }
         }
         val progress = LocationStatus.progress.value
         val phase = LocationStatus.phase.value
         val routeSegments = if (LocationStatus.mode.value == WalkMode.ROUTE &&
             phase in listOf(WalkPhase.MOVING, WalkPhase.PAUSED))
-            com.naos.pikminbee.domain.RouteMapSegments.from(geometry, progress)
-            else com.naos.pikminbee.domain.RouteMapSegments()
-        fun displayPath(points: List<Coordinate>): List<Coordinate> = if (points.size > 250)
-            points.filterIndexed { index, _ -> index % (points.size / 250 + 1) == 0 } + points.last()
-            else points
+            routeWire.legs(geometry, progress)
+            else LanRouteGeometry.emptyLegs
         val appliedKmh = com.naos.pikminbee.domain.RouteSurfaceStatusPolicy.visibleRouteSpeedKmh(
             phase, LocationStatus.appliedSpeedKmh.value)
         // A newly enabled mock provider invalidates any earlier real-location request.
@@ -1022,8 +943,8 @@ class LanController(private val context: Context) {
                 ?.takeIf { phase == com.naos.pikminbee.domain.WalkPhase.PARKED }
                 ?: JSONObject.NULL)
             .put("mode", LocationStatus.mode.value?.name)
-            .put("activeLegGeometry", coordinates(displayPath(routeSegments.active)))
-            .put("completedGeometry", coordinates(displayPath(routeSegments.completed)))
+            .put("activeLegGeometry", routeSegments.active)
+            .put("completedGeometry", routeSegments.completed)
             .put("planning", RouteDraftState.planning.value)
             .put("planningNotice", RouteDraftState.planningNotice.value.text)
             .put("planningError", RouteDraftState.planningNotice.value.error)
@@ -1053,10 +974,10 @@ class LanController(private val context: Context) {
             .put("defaultSpeedKmh", WalkSpeedState.preferredProfile.value.fixedKmh)
             .put("defaultSpeedDisplay", WalkSpeedState.preferredProfile.value.display)
             .put("routeRevision", draft.revision)
-            .put("routeStops", coordinates(draft.stops))
+            .put("routeStops", LanRouteGeometry.encode(draft.stops))
             .put("routeMaxStops", RoutePointDraft.MAX_STOPS)
             .put("routeMaxLoopStops", RoutePointDraft.MAX_LOOP_STOPS)
-            .put("geometry", coordinates(path))
+            .put("geometry", routeWire.road(geometry))
             .toString()
     }
 

@@ -30,6 +30,7 @@ internal object SavedRoutePreferencesCodec {
                         runCatching { Coordinate(point.getDouble("lat"), point.getDouble("lon")) }.getOrNull()
                     },
                     loop = entry.optBoolean("loop", false),
+                    category = entry.opt("category") as? String,
                 )
             }.getOrNull()
         }
@@ -51,6 +52,7 @@ internal object SavedRoutePreferencesCodec {
                     .put("origin", route.origin?.let { JSONObject().put("lat", it.latitude).put("lon", it.longitude) }
                         ?: JSONObject.NULL)
                     .put("loop", route.loop)
+                    .put("category", route.category)
                     .put("points", points))
             }
         }

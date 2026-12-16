@@ -96,6 +96,7 @@ import com.naos.pikminbee.domain.WalkSpeedPreset
 import com.naos.pikminbee.domain.WalkSpeedProfile
 import com.naos.pikminbee.domain.MockGpsJitterLevel
 import com.naos.pikminbee.data.SavedRouteState
+import com.naos.pikminbee.data.SavedPlaceState
 import com.naos.pikminbee.data.SavedRoute
 import com.naos.pikminbee.data.SavedRouteListPolicy
 import com.naos.pikminbee.gpx.GpxCodec
@@ -250,7 +251,7 @@ private fun PikminBeeScreen() {
         mutableStateOf((context as? MainActivity)?.intent
             ?.getBooleanExtra(MainActivity.EXTRA_OPEN_WIFI_SETTINGS, false) == true)
     }
-    var places by remember { mutableStateOf(prefs.places()) }
+    val places by SavedPlaceState.places.collectAsState()
     var showFavourites by rememberSaveable { mutableStateOf(false) }
     var favouritePlaceSort by rememberSaveable { mutableStateOf(SavedPlaceListPolicy.Sort.NEWEST) }
     var favouritePlacesGrouped by rememberSaveable { mutableStateOf(false) }
@@ -854,7 +855,6 @@ private fun PikminBeeScreen() {
                                 suggestion.timeZoneId,
                             )
                         }
-                        places = prefs.places()
                         reportPlaceSave(if (suggestion.displayName ==
                             PlaceSuggestionPolicy.pointLabel(target))
                             "地名查詢無結果，已用座標名稱收藏；可稍後補齊資訊"
@@ -1556,6 +1556,7 @@ private fun PikminBeeScreen() {
                 shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
             ) {
                 FavouritesPanel(
+                    prefs = prefs,
                     onExportLegacy = { exportFlowers.launch("PikminBee-legacy-flowers.geojson") },
                     places = places,
                     routes = savedRoutes,
@@ -1586,13 +1587,11 @@ private fun PikminBeeScreen() {
                     },
                     onRenamePlace = { place, name ->
                         if (prefs.renamePlace(place.id, name)) {
-                            places = prefs.places()
                             message = "已更新收藏名稱，不會移動 GPS"
                         } else message = "收藏名稱無效或地點不存在"
                     },
                     onDeletePlace = { place ->
                         prefs.removePlace(place.id)
-                        places = prefs.places()
                         message = "已移除收藏「${place.name}」"
                     },
                     backfillBusy = backfillingPlaces,
@@ -1614,7 +1613,6 @@ private fun PikminBeeScreen() {
                                         if (prefs.enrichSavedPlace(place.id, place.coordinate, details))
                                             improved++
                                         attempted++
-                                        places = prefs.places()
                                         kotlinx.coroutines.delay(900L) // courteous public API pacing
                                     }
                                     backfillResult = SavedPlaceMetadataPolicy.resultMessage(attempted, improved,
@@ -1623,7 +1621,6 @@ private fun PikminBeeScreen() {
                                     backfillResult = "補齊中斷：${e.message ?: "網路不可用"}，既有收藏不受影響"
                                 } finally {
                                     backfillingPlaces = false
-                                    places = prefs.places()
                                 }
                             }
                         }

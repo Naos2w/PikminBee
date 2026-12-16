@@ -15,6 +15,7 @@ data class SavedRoute(
     val createdAtMillis: Long,
     val origin: Coordinate? = null,
     val loop: Boolean = false,
+    val category: String? = null,
 ) {
     init {
         val maximum = if (mode == WalkMode.FLOWERS) 15 else RoutePointDraft.maxStops(loop)
