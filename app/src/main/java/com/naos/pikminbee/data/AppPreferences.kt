@@ -402,11 +402,17 @@ class AppPreferences(private val context: Context) {
             true
         }
 
-    fun loadSavedRouteDraftIfCurrent(expectedRevision: Long, route: SavedRoute): Boolean =
+    fun loadSavedRouteDraftIfCurrent(
+        expectedRevision: Long, route: SavedRoute, currentPosition: Coordinate?,
+    ): Boolean =
         synchronized(RouteDraftState) {
             if (!RouteDraftState.canCommit(expectedRevision)) return@synchronized false
-            persistRouteDraft(route.stops, route.origin, route.loop)
-            RouteDraftState.publish(route.stops, route.origin, route.loop)
+            val stops = route.stopsFrom(currentPosition)
+            require(stops.size <= RoutePointDraft.maxStops(route.loop)) {
+                "加入原起點後會超過路點上限。請先移到收藏的原起點，再載入。"
+            }
+            persistRouteDraft(stops, currentPosition, route.loop)
+            RouteDraftState.publish(stops, currentPosition, route.loop)
             true
         }
 

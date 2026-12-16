@@ -40,4 +40,26 @@ class SavedRouteEditPolicyTest {
         check(next == listOf(a, b, duplicate.copy(name = "Park")))
         check(SavedRouteEditPolicy.rename(next, "a", "Park") === next)
     }
+
+    @Test fun applyingSavedRouteKeepsTheOriginalStartAfterTheCurrentPosition() {
+        val start = Coordinate(25.0, 121.0)
+        val firstStop = Coordinate(25.01, 121.0)
+        val lastStop = Coordinate(25.02, 121.0)
+        val current = Coordinate(24.99, 121.0)
+        val route = a.copy(origin = start, stops = listOf(firstStop, lastStop))
+
+        check(route.stopsFrom(current) == listOf(start, firstStop, lastStop))
+        check(route.stopsFrom(null) == listOf(start, firstStop, lastStop))
+        check(route.stopsFrom(start) == listOf(firstStop, lastStop))
+        check(route.stops == listOf(firstStop, lastStop) && route.origin == start && route.loop)
+    }
+
+    @Test fun importedRouteWithoutSeparateOriginKeepsItsFirstPointUnlessAlreadyThere() {
+        val start = Coordinate(25.0, 121.0)
+        val next = Coordinate(25.01, 121.0)
+        val route = b.copy(stops = listOf(start, next))
+
+        check(route.stopsFrom(Coordinate(24.99, 121.0)) == listOf(start, next))
+        check(route.stopsFrom(start) == listOf(next))
+    }
 }

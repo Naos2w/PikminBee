@@ -3,6 +3,7 @@ package com.naos.pikminbee.data
 import com.naos.pikminbee.domain.Coordinate
 import com.naos.pikminbee.domain.RoutePointDraft
 import com.naos.pikminbee.domain.WalkMode
+import com.naos.pikminbee.domain.WalkingGeometry
 import java.util.UUID
 
 /** A named route draft; road geometry is recalculated from its saved anchors. */
@@ -26,6 +27,17 @@ data class SavedRoute(
         val safe = name.replace(Regex("[\\/:*?\"<>|\\p{Cntrl}]"), "_")
             .trim(' ', '.').take(48).ifBlank { "PikminBee-route" }
         return "$safe.gpx"
+    }
+
+    fun stopsFrom(currentPosition: Coordinate?): List<Coordinate> {
+        val first = origin ?: stops.first()
+        val atOriginalStart = currentPosition != null &&
+            WalkingGeometry.distanceMeters(currentPosition, first) < 2.0
+        return when {
+            origin != null && !atOriginalStart -> listOf(first) + stops
+            origin == null && atOriginalStart && stops.size > 1 -> stops.drop(1)
+            else -> stops
+        }
     }
 
     companion object {

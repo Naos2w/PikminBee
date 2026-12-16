@@ -35,7 +35,7 @@ data class LanConnection(
         else phase.label
     val browserHint: String get() = when {
         awaitingBrowser -> "請回原瀏覽器完成連線。"
-        phase == LanConnectionPhase.OFFLINE -> "網路恢復後請回原分頁。分頁若已關閉或重整，請重新配對。"
+        phase == LanConnectionPhase.OFFLINE -> "網路恢復後請回原分頁。關閉分頁或授權失效後，請重新配對。"
         else -> ""
     }
 }

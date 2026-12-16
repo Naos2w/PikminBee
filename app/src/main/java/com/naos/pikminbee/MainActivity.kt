@@ -387,7 +387,7 @@ private fun PikminBeeScreen() {
             val loaded = runCatching {
                 expectedRevision != null &&
                     LocationStatus.phase.value !in listOf(WalkPhase.MOVING, WalkPhase.PAUSED) &&
-                    prefs.loadSavedRouteDraftIfCurrent(expectedRevision, route)
+                    prefs.loadSavedRouteDraftIfCurrent(expectedRevision, route, mockPosition ?: phonePosition)
             }.getOrDefault(false)
             if (!loaded) {
                 reportRouteLibrary("已收藏「" + route.name + "」，目前草稿已保留。可稍後從收藏載入。")
@@ -507,9 +507,11 @@ private fun PikminBeeScreen() {
             reportRouteLibrary("這筆收藏已不存在，請選另一條路線。")
             return
         }
-        val loaded = runCatching { prefs.loadSavedRouteDraftIfCurrent(previous.revision, route) }
-            .getOrElse {
-                reportRouteLibrary("無法儲存路線草稿，請稍後再試。")
+        val currentPosition = mockPosition ?: phonePosition
+        val loaded = runCatching { prefs.loadSavedRouteDraftIfCurrent(previous.revision, route, currentPosition) }
+            .getOrElse { error ->
+                reportRouteLibrary(if (error is IllegalArgumentException)
+                    error.message ?: "無法載入路線" else "無法儲存路線草稿，請稍後再試。")
                 return
             }
         if (!loaded) {
@@ -517,14 +519,15 @@ private fun PikminBeeScreen() {
             return
         }
         replacedDraft = previous.takeIf { it.stops.isNotEmpty() &&
-            (it.stops != route.stops || it.origin != route.origin || it.loop != route.loop) }
+            previous.revision != RouteDraftState.snapshot().revision }
         restoreIsReversal = false
         showFavourites = false
         tab = ToolTab.ROUTE
         message = if (route.mode == WalkMode.FLOWERS) {
             // Migrate only the *draft*, never mutate/delete the user's saved legacy route.
             "舊尋花收藏已載入一般路線草稿；原收藏保留，請重新預覽道路"
-        } else "已載入「" + route.name + "」的路點，沒有啟動行走"
+        } else if (currentPosition != null) "已從目前位置載入「" + route.name + "」"
+        else "已載入「" + route.name + "」，取得目前位置後即可規劃"
     }
 
     fun deleteRoute(route: SavedRoute) {
@@ -1629,6 +1632,16 @@ private fun PikminBeeScreen() {
                             foreground = foreground, muted = muted,
                             onRename = ::renameRoute,
                             onLoad = { route -> loadRoute(route.id) },
+                            onSelectOrigin = { route ->
+                                val origin = route.origin ?: route.stops.first()
+                                showFavourites = false
+                                tab = ToolTab.TELEPORT
+                                selected = origin
+                                selectionExplicit = true
+                                coordinateInput = origin.label()
+                                focusMapPoint(origin)
+                                message = "已選取收藏的原起點，按瞬移即可前往"
+                            },
                             onExport = { route ->
                                 routeLibraryFeedback = ""
                                 exportRouteId = route.id

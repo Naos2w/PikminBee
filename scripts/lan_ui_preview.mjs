@@ -52,7 +52,7 @@ let state = {
   speedPreset:'WALK',defaultSpeedPreset:'WALK'
 };
 let syntheticOffline=false, syntheticRenewRequested=false, syntheticRenewApproved=false;
-let syntheticPairApproved=true, syntheticStateDelayMs=0;
+let syntheticPairApproved=true, syntheticStateDelayMs=0, syntheticStateTokenRequired=false;
 function reversedDraft() {
   const reversed=state.routeStops.slice().reverse();
   if(state.origin && !state.routeLoop && reversed.length){
@@ -108,6 +108,9 @@ createServer(async (req,res)=>{
   if(req.method==='GET'&&url==='/api/state'){
     if(syntheticStateDelayMs) await new Promise(resolve=>setTimeout(resolve,syntheticStateDelayMs));
     if(syntheticOffline){send(res,{error:'合成網路中斷'},503);return;}
+    if(syntheticStateTokenRequired&&req.headers['x-pikminbee-token']!=='preview-only-token'){
+      send(res,{error:'缺少正確的合成授權'},401);return;
+    }
     if(state.sessionExpiresInSeconds<=0){send(res,{error:'合成授權到期'},401);return;}
     if(state.realPosition?.expiresAtMillis < Date.now()){
       state.realPosition=null;
@@ -121,6 +124,7 @@ createServer(async (req,res)=>{
     if(typeof data.seconds==='number')state.sessionExpiresInSeconds=data.seconds;
     if(typeof data.offline==='boolean')syntheticOffline=data.offline;
     if(typeof data.pairApproved==='boolean')syntheticPairApproved=data.pairApproved;
+    if(typeof data.requireStateToken==='boolean')syntheticStateTokenRequired=data.requireStateToken;
     if(Number.isInteger(data.stateDelayMs))syntheticStateDelayMs=Math.max(0,Math.min(2000,data.stateDelayMs));
     if(data.approve===true)syntheticRenewApproved=true;
     send(res,{renewRequested:syntheticRenewRequested,renewApproved:syntheticRenewApproved},200);return;
@@ -215,7 +219,16 @@ createServer(async (req,res)=>{
       else if(url.endsWith('/delete'))previewRoutes=previewRoutes.filter(x=>x.id!==route.id);
       else {
         if(data.expectedRevision!==state.routeRevision){send(res,{error:'stale draft'},409);return;}
-        state.origin=route.origin;state.routeLoop=route.loop;state.routeStops=route.stops.slice();state.routeRevision++;state.previews={};
+        const current=state.mockActive ? state.position : null;
+        const first=route.origin || route.stops[0];
+        const atOriginalStart=current && first &&
+          Math.hypot((first.lat-current.lat)*111320,(first.lon-current.lon)*111320*Math.cos(first.lat*Math.PI/180))<2;
+        state.origin=current;
+        state.routeLoop=route.loop;
+        state.routeStops=route.origin && !atOriginalStart ? [first,...route.stops]
+          : !route.origin && atOriginalStart && route.stops.length>1 ? route.stops.slice(1) : route.stops.slice();
+        state.routeRevision++;
+        state.previews={};
       }
     }
     send(res,{message:'合成路線收藏／規劃狀態已更新'},202);return;
@@ -305,10 +318,14 @@ createServer(async (req,res)=>{
     send(res,{message:'本機預覽的合成真實 GPS（並非手機定位）'},202);return;
   }
   if(req.method==='POST'&&url==='/api/teleport'){
+    const {lat,lon}=await readBody(req);
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){
+      send(res,{error:'合成座標無效'},400);return;
+    }
     state.mockActive=true;
     state.realGpsState=state.realPosition?'historical':'mock';
     if(state.realPosition)state.realPosition.historical=true;
-    state.position={lat:25.0330,lon:121.5654};
+    state.position={lat,lon};
     // Synthetic historical physical coordinate stays only until its original TTL.
     send(res,{message:'合成虛擬位置已啟用（未操控手機）'},202);return;
   }

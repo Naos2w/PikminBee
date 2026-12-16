@@ -468,7 +468,7 @@ fun MapFirstShell(
             onFavourites = onFavourites,
             teleportEnabled = active == 0,
             dismissEditingToken = coordinateInputDismissToken,
-            editingBlocked = detailsOpen || mapExplore,
+            editingBlocked = detailsOpen,
             modeTitle = modeTitle,
             routeHint = routeHint,
             onToggleOverlay = onToggleOverlay,

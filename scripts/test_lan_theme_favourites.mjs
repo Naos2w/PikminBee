@@ -557,19 +557,30 @@ try{
   assert.equal(await evaluate("document.querySelector('.saved-route-card details').open"),true);
   await evaluate("window.prompt=()=> '改名合成路線';[...document.querySelectorAll('.saved-route-card button')].find(b=>b.textContent==='改名').click();true");
   await until(()=>evaluate("document.querySelector('.saved-route-card')?.textContent.includes('改名合成路線')"),"rename route");
+  const newStart={lat:25.029,lon:121.562};
+  const setNewStart=await fetch(url+"/api/teleport",{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(newStart)
+  });
+  assert.ok(setNewStart.ok);
   await evaluate("window.confirm=()=>true;[...document.querySelectorAll('.saved-route-card button')].find(b=>b.textContent==='載入').click();true");
   await until(()=>evaluate("!document.querySelector('#saved-dialog').open"),"load route only as draft");
   const loadedDraft=await fixtureState();
-  assert.deepEqual(loadedDraft.origin,savedDraft.origin);
-  assert.deepEqual(loadedDraft.routeStops,savedDraft.routeStops);
+  assert.deepEqual(loadedDraft.origin,newStart);
+  assert.deepEqual(loadedDraft.routeStops,[savedDraft.origin,...savedDraft.routeStops]);
   assert.equal(loadedDraft.routeLoop,true);
-  assert.deepEqual(loadedDraft.position,savedDraft.position);
+  assert.deepEqual(loadedDraft.position,newStart);
   await evaluate("document.querySelector('#show-saved').click();document.querySelector('#saved-tab-routes').click();true");
   await until(()=>evaluate("!!document.querySelector('.saved-route-card')"),"reopen route library");
   await evaluate("const menu=document.querySelector('.saved-route-card details');if(!menu.open)menu.querySelector('summary').click();true");
+  await evaluate("[...document.querySelectorAll('.saved-route-card button')].find(b=>b.textContent==='選取原起點').click();true");
+  assert.deepEqual((await fixtureState()).position,newStart,"selecting the original start does not teleport");
+  assert.equal(await evaluate("document.querySelector('#coordinate').value"),savedDraft.origin.lat.toFixed(6)+", "+savedDraft.origin.lon.toFixed(6));
+  await evaluate("document.querySelector('#mode-route').click();document.querySelector('#show-saved').click();document.querySelector('#saved-tab-routes').click();true");
+  await until(()=>evaluate("!!document.querySelector('.saved-route-card')"),"reopen route library after selecting the start");
+  await evaluate("const details=document.querySelector('.saved-route-card details');if(!details.open)details.querySelector('summary').click();true");
   await evaluate("[...document.querySelectorAll('.saved-route-card button')].find(b=>b.textContent==='刪除').click();true");
   await until(async()=> (await savedRoutes()).length===0,"delete route without altering draft");
-  assert.deepEqual((await fixtureState()).routeStops,savedDraft.routeStops);
+  assert.deepEqual((await fixtureState()).routeStops,loadedDraft.routeStops);
   await evaluate("document.querySelector('#close-saved').click();true");
   console.log('Route favourites: save, origin/loop/order retention, rename, load-only, delete; planning cancellation, visible failure and stale preview verified.');
   routeLayers.push(await verifyLayers("cleared",[],[]));
@@ -795,8 +806,19 @@ try{
   await session({offline:false,seconds:7200});
   await pair();
   await until(async()=>await connectionText()==="已連線","new pairing before reload");
+  await session({requireStateToken:true});
+  const pairedDocument = await evaluate("performance.timeOrigin");
   await call("Page.reload");
-  await until(async()=>await connectionText()==="等待配對","reloading requires a new pairing");
+  await until(async()=>await evaluate("performance.timeOrigin")!==pairedDocument&&
+    await connectionText()==="已連線","new document restores the still-authorized tab session");
+  assert.equal(await hasOnlineIndicator(),true);
+  assert.equal(await evaluate("document.querySelector('#pairbox').style.display"),"none");
+  const restoredDocument = await evaluate("performance.timeOrigin");
+  await session({seconds:0});
+  await call("Page.reload");
+  await until(()=>evaluate(`performance.timeOrigin!==${restoredDocument}&&
+    ['等待配對','請重新配對'].includes(document.querySelector('#connection')?.textContent)&&
+    sessionStorage.getItem('pikminbee-lan-session')===null`),"new document clears the revoked session");
   assert.equal(await hasOnlineIndicator(),false);
   console.log("Connection states, temporary recovery, revocation, offline expiry and reload verified.");
   console.log(JSON.stringify({dark,light,saved,routeLayers,verified:"synthetic browser; no phone or external map tiles"},null,2));

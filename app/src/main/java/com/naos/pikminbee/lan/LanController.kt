@@ -651,11 +651,16 @@ class LanController(private val context: Context) {
                     ?: return error(404, "找不到收藏路線")
                 synchronized(RouteDraftState) {
                     val draft = RouteDraftState.snapshot()
-                    if (!prefs.loadSavedRouteDraftIfCurrent(json.optLong("expectedRevision", draft.revision), route))
+                    val loaded = runCatching {
+                        prefs.loadSavedRouteDraftIfCurrent(
+                            json.optLong("expectedRevision", draft.revision), route, LocationStatus.selected.value,
+                        )
+                    }.getOrElse { return error(409, it.message ?: "無法載入路線") }
+                    if (!loaded)
                         return error(409, "路線已變更，請重新確認")
                     invalidate(WalkMode.ROUTE)
                 }
-                accepted("已載入路線起點、路點與設定；請先預覽道路")
+                accepted("已載入路線草稿；請先預覽道路")
             }
             "/api/route/preview" -> {
                 if (walking()) return error(409, "已有行走中的路線，請先停止")

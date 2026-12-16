@@ -3,6 +3,7 @@ import { BRIGHT_STYLE_URL, samePosition, currentPosition, createCameraFocus, vis
 const $ = id => document.getElementById(id);
 let token = null;
 let sessionDeadlineMs = 0;
+const browserSessionKey = "pikminbee-lan-session";
 let renewingSession = false;
 let renewalPromptDismissed = false;
 let mode = "TELEPORT";
@@ -88,12 +89,47 @@ let brightDarkPalette = null, originalBrightPaint = new Map();
 const loops = {ROUTE: false};
 const setMessage = value => { $("message").textContent = value; };
 const setPairMessage = value => { $("pairmessage").textContent = value; };
-const offlineNotice = "連線恢復後可在原分頁繼續。關閉或重整分頁時，請重新配對。";
+const offlineNotice = "連線恢復後可在原分頁繼續。關閉分頁或授權失效後，請重新配對。";
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 function showConnection(label, online = false) {
   const status = $("connection");
   if (status.textContent !== label) status.textContent = label;
   status.parentElement.classList.toggle("is-online", online);
+}
+
+function saveBrowserSession() {
+  // Scope the existing phone-approved token to this browser tab and origin.
+  try {
+    if (token && sessionDeadlineMs > Date.now()) {
+      sessionStorage.setItem(browserSessionKey, JSON.stringify({token, deadline:sessionDeadlineMs}));
+    } else sessionStorage.removeItem(browserSessionKey);
+  } catch (_) { /* Pairing still works when browser storage is unavailable. */ }
+}
+
+function revealPairedControls() {
+  document.body.classList.add("remote-active");
+  applyResponsiveLayout();
+  $("pin").value = "";
+  $("pairbox").style.display = "none";
+  $("controls").classList.add("is-visible");
+}
+
+function restoreBrowserSession() {
+  let saved;
+  try { saved = JSON.parse(sessionStorage.getItem(browserSessionKey)); } catch (_) { return; }
+  if (typeof saved?.token !== "string" || !saved.token ||
+      !Number.isFinite(saved.deadline) || saved.deadline <= Date.now()) {
+    saveBrowserSession();
+    return;
+  }
+  token = saved.token;
+  sessionDeadlineMs = saved.deadline;
+  connected = true;
+  remoteLinkHealthy = false;
+  $("connect").disabled = true;
+  showConnection("正在恢復連線");
+  setPairMessage("正在確認手機上的配對授權…");
+  void refresh();
 }
 
 function endBrowserSession(label, message) {
@@ -104,6 +140,7 @@ function endBrowserSession(label, message) {
   resetRouteArrivalNotice();
   closeMapContextMenu();
   sessionDeadlineMs = 0;
+  saveBrowserSession();
   renewalPromptDismissed = false;
   latest = null; // Clear in-memory physical location when authorization ends.
   current = null;
@@ -116,6 +153,7 @@ function endBrowserSession(label, message) {
   document.body.classList.remove("remote-active");
   $("controls").classList.remove("is-visible");
   $("pairbox").style.display = "block";
+  $("connect").disabled = false;
   showConnection(label);
   setPairMessage(message);
   renderMap();
@@ -221,11 +259,8 @@ $("connect").addEventListener("click", async () => {
     renewalPromptDismissed = false;
     sessionDeadlineMs = Date.now() + Math.max(0, approved.expiresInSeconds || 0) * 1000;
     updateSessionExpiry();
-    document.body.classList.add("remote-active");
-    applyResponsiveLayout();
-    $("pin").value = "";
-    $("pairbox").style.display = "none";
-    $("controls").classList.add("is-visible");
+    saveBrowserSession();
+    revealPairedControls();
     showConnection("已核准 · 等待瀏覽器");
     updateStatus();
     await refresh();
@@ -260,6 +295,7 @@ $("session-renew").addEventListener("click", async () => {
       // Same explicitly reapproved browser: keep the arrival event de-duplication state.
       renewalPromptDismissed = false;
       sessionDeadlineMs = Date.now() + Math.max(0, result.expiresInSeconds || 0) * 1000;
+      saveBrowserSession();
       // A renewed token must not inherit the previous precise GPS sharing grant.
       latest = null;
       current = null;
@@ -1707,10 +1743,19 @@ async function refresh() {
     remoteLinkHealthy = true;
     if ($("message").textContent === offlineNotice) setMessage("");
     renderRouteArrivalNotice(latest);
-    sessionDeadlineMs = Date.now() +
+    const nextDeadline = Date.now() +
       Math.max(0, Number(latest.sessionExpiresInSeconds) || 0) * 1000;
+    const deadlineChanged = Math.abs(nextDeadline - sessionDeadlineMs) > 1500;
+    sessionDeadlineMs = nextDeadline;
     updateSessionExpiry();
     if (!token) return;
+    if (deadlineChanged) saveBrowserSession();
+    if (!document.body.classList.contains("remote-active")) {
+      saveBrowserSession();
+      revealPairedControls();
+      setPairMessage("");
+      void initialiseMap();
+    }
     showConnection(latest.connectionLabel || "確認連線中",
       latest.connectionPhase === "CONNECTED" && !!latest.connectionLabel);
     $("settings-app-version").textContent=latest.appVersionDisplay||"版本待確認";
@@ -1764,6 +1809,8 @@ async function refresh() {
       cameraFocus.clear();
       focusRealWhenReady = false;
       showConnection("暫時離線");
+      if (!document.body.classList.contains("remote-active"))
+        setPairMessage("暫時連不到手機，恢復連線後會繼續確認配對。");
       // Never continue to show previously received precise physical coordinates
       // after the authorised session or network connection is lost.
       if (latest) {
@@ -1985,12 +2032,20 @@ function renderSaved() {
       const actions=document.createElement("div");actions.className="saved-route-actions";
       more.append(toggle,actions);
       card.append(info,savedAction("載入",async()=>{
-        if (!confirm("載入「"+name+"」並替換目前路線草稿？不會移動定位。")) return;
+        if (!confirm("從手機目前位置載入「"+name+"」，並替換目前路線草稿？")) return;
         if(await act("/api/saved/load",{id:route.id,expectedRevision:latest?.routeRevision})){
           $("saved-dialog").close();selectMode("ROUTE");
           setMessage("收藏路線已載入，請先預覽步行道路");
         }
       }),more);
+      const originalStart = route.origin || route.stops?.[0];
+      if (originalStart) actions.append(savedAction("選取原起點",()=>{
+        $("saved-dialog").close();
+        selectMode("TELEPORT");
+        showCoordinate(originalStart);
+        focusMapPosition(originalStart);
+        setMessage("已選取收藏的原起點，按瞬移並確認後即可前往");
+      }));
       actions.append(savedAction("改名",async()=>{
         const proposed=prompt("修改收藏路線名稱",name);
         if(proposed===null)return;
@@ -2218,6 +2273,7 @@ function scheduleSavedClockRefresh() {
     60000-Date.now()%60000);
 }
 scheduleSavedClockRefresh();
+restoreBrowserSession();
 setInterval(() => { updateSessionExpiry(); clearExpiredRealSnapshot(); },1000);
 setInterval(() => { if (!document.hidden && connected && token) refresh(); }, 2000);
 document.addEventListener("visibilitychange", () => {
