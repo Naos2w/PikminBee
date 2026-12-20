@@ -43,6 +43,23 @@ object SavedPlaceTimePolicy {
             } else local
         }
 
+    // One visible-list instant, shared lazily by composed rows on the UI thread.
+    // A new snapshot never carries a formatted value across minute/DST changes.
+    internal class ClockSnapshot(
+        private val nowMillis: Long,
+        private val format: (String?, Long, String?) -> String? = SavedPlaceTimePolicy::localClock,
+    ) {
+        private val values = HashMap<Pair<String?, String?>, String?>()
+
+        fun localClock(zoneId: String?, countryCode: String?): String? {
+            val key = zoneId to countryCode?.trim()?.uppercase(Locale.ROOT)
+            if (values.containsKey(key)) return values[key]
+            val value = format(key.first, nowMillis, key.second)
+            if (values.size < 128) values[key] = value
+            return value
+        }
+    }
+
     fun savedDate(createdAtMillis: Long): String =
         if (createdAtMillis <= 0) "收藏日期不明"
         else SimpleDateFormat("yyyy/MM/dd", Locale.TAIWAN).format(Date(createdAtMillis))
