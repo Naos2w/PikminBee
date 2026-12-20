@@ -125,9 +125,12 @@ internal fun FavouritesPanel(
             clockSnapshot = SavedPlaceTimePolicy.ClockSnapshot(System.currentTimeMillis())
         }
     }
-    val display = remember(places, search, placeSort, selectedPlaceCategory) {
-        SavedPlaceListPolicy.display(places, search, placeSort)
-            .filter { selectedPlaceCategory == null || it.category == selectedPlaceCategory }
+    val orderedPlaces = remember(places, placeSort) {
+        SavedPlaceListPolicy.ordered(places, placeSort)
+    }
+    val display = remember(orderedPlaces, search, selectedPlaceCategory) {
+        val matches = SavedPlaceListPolicy.matching(orderedPlaces, search)
+        if (selectedPlaceCategory == null) matches else matches.filter { it.category == selectedPlaceCategory }
     }
     val countryGroups = remember(display, groupByCountry) {
         if (groupByCountry) SavedPlaceListPolicy.byCountry(display).entries.sortedBy { it.key == null }

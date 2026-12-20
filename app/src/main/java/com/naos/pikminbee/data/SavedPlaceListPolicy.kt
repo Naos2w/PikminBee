@@ -8,17 +8,26 @@ internal object SavedPlaceListPolicy {
 
     /** Default matches the existing favourites search and newest-first display. */
     fun display(places: List<SavedPlace>, search: String, sort: Sort = Sort.NEWEST): List<SavedPlace> {
+        return ordered(matching(places, search), sort)
+    }
+
+    /** Prepare the stable display order once per source list or sort choice. */
+    fun ordered(places: List<SavedPlace>, sort: Sort = Sort.NEWEST): List<SavedPlace> =
+        when (sort) {
+            Sort.NEWEST -> places.sortedByDescending { it.createdAtMillis }
+            Sort.OLDEST -> places.sortedBy { it.createdAtMillis }
+            Sort.NAME -> places.sortedBy { it.name.lowercase(Locale.ROOT) }
+        }
+
+    /** Filtering a stable ordered list preserves its order, including equal sort keys. */
+    fun matching(places: List<SavedPlace>, search: String): List<SavedPlace> {
         val query = search.trim()
-        val matches = places.filter { place ->
-            query.isEmpty() || place.name.contains(query, ignoreCase = true) ||
+        if (query.isEmpty()) return places
+        return places.filter { place ->
+            place.name.contains(query, ignoreCase = true) ||
                 place.city?.contains(query, ignoreCase = true) == true ||
                 place.countryName?.contains(query, ignoreCase = true) == true ||
                 place.countryCode?.contains(query, ignoreCase = true) == true
-        }
-        return when (sort) {
-            Sort.NEWEST -> matches.sortedByDescending { it.createdAtMillis }
-            Sort.OLDEST -> matches.sortedBy { it.createdAtMillis }
-            Sort.NAME -> matches.sortedBy { it.name.lowercase(Locale.ROOT) }
         }
     }
 

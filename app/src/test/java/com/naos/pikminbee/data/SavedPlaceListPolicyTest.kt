@@ -39,6 +39,36 @@ class SavedPlaceListPolicyTest {
         check(places[0].name == "Tokyo")
     }
 
+    @Test fun preparedOrderMatchesOriginalAcrossSearchSessions() {
+        val fixture = (0 until 500).map { index ->
+            val source = places[index % places.size]
+            source.copy(id = index.toLong(), createdAtMillis = (index % 17).toLong())
+        }
+        val queries = listOf("", " ", "a", "al", "ALPHA", " ALPHA ", "東京", "Japan", "jp",
+            "台灣", "ß", "missing", "a", "")
+        for (sort in SavedPlaceListPolicy.Sort.entries) {
+            val prepared = SavedPlaceListPolicy.ordered(fixture, sort)
+            for (query in queries) {
+                val original = fixture.filter { item ->
+                    val trimmed = query.trim()
+                    trimmed.isEmpty() || listOfNotNull(item.name, item.city, item.countryName, item.countryCode)
+                        .any { it.contains(trimmed, ignoreCase = true) }
+                }.let { matches ->
+                    when (sort) {
+                        SavedPlaceListPolicy.Sort.NEWEST -> matches.sortedByDescending { it.createdAtMillis }
+                        SavedPlaceListPolicy.Sort.OLDEST -> matches.sortedBy { it.createdAtMillis }
+                        SavedPlaceListPolicy.Sort.NAME -> matches.sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+                    }
+                }
+                val actual = SavedPlaceListPolicy.matching(prepared, query)
+                check(actual == original) { "Mismatch for $sort / '$query'" }
+                check(SavedPlaceListPolicy.byCountry(actual) == SavedPlaceListPolicy.byCountry(original))
+            }
+            check(SavedPlaceListPolicy.matching(prepared, "") === prepared)
+            check(SavedPlaceListPolicy.matching(prepared, " ") === prepared)
+        }
+    }
+
     @Test fun groupingUsesOnlyCountryCodeAndNoInferredMetadata() {
         val unknown = listOf(null, "", " ", "JPN", "1A", "日本", "ß").mapIndexed { index, code ->
             SavedPlace(index.toLong(), "Japan", Coordinate(0.0, 0.0), code, "Japan", "Tokyo")
