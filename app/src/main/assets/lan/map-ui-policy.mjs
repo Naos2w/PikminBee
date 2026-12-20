@@ -39,6 +39,29 @@ export function destinationTime(zone, date = new Date(), countryCode = null) {
   }
   return "—/— —:—";
 }
+/** One render/refresh shares one instant and a bounded set of formatted values.
+ * Never retain formatted time across batches, so date changes and DST stay live. */
+export function createDestinationTimeBatch(date = new Date()) {
+  const instant = new Date(date.getTime());
+  const values = new Map();
+  return (zone, countryCode) => {
+    const id = typeof zone === "string" ? zone : "";
+    const country = typeof countryCode === "string" ? countryCode.trim().toUpperCase() : "";
+    const key = JSON.stringify([id,country]);
+    if (values.has(key)) return values.get(key);
+    const value = destinationTime(id,instant,country);
+    if (values.size < 128) values.set(key,value);
+    return value;
+  };
+}
+/** Refresh a whole visible list without formatting identical zone/country pairs repeatedly. */
+export function refreshDestinationClocks(clocks, date) {
+  const format = createDestinationTimeBatch(date);
+  for (const clock of clocks) {
+    const next = format(clock.dataset.timeZone || "",clock.dataset.countryCode || "");
+    if (clock.textContent !== next) clock.textContent = next;
+  }
+}
 /** Avoid replacing the text node on polls within the same displayed minute. */
 export function refreshDestinationClock(clock, date) {
   const next = destinationTime(clock.dataset.timeZone || "", date, clock.dataset.countryCode || "");

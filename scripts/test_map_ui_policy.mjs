@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import { BRIGHT_STYLE_URL, samePosition, samePointSequence, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, refreshDestinationClock, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "../app/src/main/assets/lan/map-ui-policy.mjs";
+import { BRIGHT_STYLE_URL, samePosition, samePointSequence, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, createDestinationTimeBatch, refreshDestinationClocks, refreshDestinationClock, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "../app/src/main/assets/lan/map-ui-policy.mjs";
 
 test("route layer equality keeps exact point order across independent polls", () => {
   const first = {lat: 25, lon: 121};
@@ -104,6 +104,42 @@ test("destination clock writes only when the displayed value changes",()=>{
   clock.dataset.countryCode="TW";
   refreshDestinationClock(clock,first);
   assert.equal(text,"11/22 20:00");assert.equal(writes,4);
+});
+
+test("saved clock batch shares identical formatting but not different fallback countries",()=>{
+  const first=new Date("2026-12-31T15:59:00Z");
+  const zones=[["Asia/Taipei","TW"],["Asia/Tokyo","JP"],["invalid/City","TW"],
+    ["invalid/City","JP"],["missing","US"]];
+  const clocks=Array.from({length:500},(_,i)=>{
+    const [timeZone,countryCode]=zones[i%zones.length];
+    return {dataset:{timeZone,countryCode},textContent:""};
+  });
+  const original=Intl.DateTimeFormat.prototype.formatToParts;
+  let calls=0;
+  Intl.DateTimeFormat.prototype.formatToParts=function(...args) {
+    calls++;return original.apply(this,args);
+  };
+  try {
+    refreshDestinationClocks(clocks,first);
+    assert.equal(calls,4,"format each valid zone/country pair once; unknown stays unknown");
+    const expected=clocks.map(c=>destinationTime(c.dataset.timeZone,first,c.dataset.countryCode));
+    assert.deepEqual(clocks.map(c=>c.textContent),expected);
+    calls=0;
+    refreshDestinationClocks(clocks,new Date(+first+60000));
+    assert.equal(calls,4);
+    assert.equal(clocks[0].textContent,"2027/01/01 00:00");
+    assert.equal(clocks[2].textContent,clocks[0].textContent);
+    assert.equal(clocks[4].textContent,"—/— —:—");
+  } finally {Intl.DateTimeFormat.prototype.formatToParts=original;}
+});
+
+test("destination batch snapshots its input date and is recreated across DST",()=>{
+  const first=new Date("2026-11-01T05:59:00Z");
+  const batch=createDestinationTimeBatch(first);
+  first.setTime(+first+60000);
+  assert.equal(batch("America/New_York"),"11/01 01:59");
+  assert.equal(createDestinationTimeBatch(first)("America/New_York"),"11/01 01:00");
+  assert.equal(createDestinationTimeBatch(new Date(NaN))("Asia/Taipei"),"—/— —:—");
 });
 
 test("New York clock skips and repeats the transition hour", () => {
