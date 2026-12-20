@@ -1,6 +1,6 @@
 import {parseCoordinate} from "/coordinate-format.mjs";
 import {installSavedLibrary} from "/saved-library.mjs";
-import { BRIGHT_STYLE_URL, samePosition, samePointSequence, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, createDestinationTimeBatch, refreshDestinationClocks, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "/map-ui-policy.mjs";
+import { BRIGHT_STYLE_URL, samePosition, samePointSequence, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, createDestinationTimeBatch, refreshDestinationClocks, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, renderChangedRouteLegs, sessionRenewalPrompt } from "/map-ui-policy.mjs";
 const $ = id => document.getElementById(id);
 let token = null;
 let sessionDeadlineMs = 0;
@@ -1317,7 +1317,7 @@ function renderMap() {
   lastLine = road;
   }
   const legs = routeLegGeometry(latest, mode, connected && remoteLinkHealthy && Date.now() < sessionDeadlineMs);
-  if (lastLegs && samePointSequence(lastLegs.completed, legs.completed) && samePointSequence(lastLegs.active, legs.active)) return;
+
   function renderLeg(id, points, layers) {
     const data = {type:"FeatureCollection",features:points.length>=2?[{
       type:"Feature",properties:{},geometry:{type:"LineString",coordinates:points.map(p=>[p.lon,p.lat])}
@@ -1329,11 +1329,16 @@ function renderMap() {
         layout:{"line-cap":"round","line-join":"round"},paint:layer.paint});
     }
   }
-  renderLeg("bee-completed-leg",legs.completed,[{id:"bee-completed-leg-line",paint:{"line-color":"#8996a3","line-width":5}}]);
-  renderLeg("bee-active-leg",legs.active,[
-    {id:"bee-active-leg-halo",paint:{"line-color":"#ffffff","line-width":12}},
-    {id:"bee-active-leg-line",paint:{"line-color":"#087be6","line-width":8}}
-  ]);
+  renderChangedRouteLegs(lastLegs,legs,(kind,points)=>{
+    if(kind==="completed") {
+      renderLeg("bee-completed-leg",points,[{id:"bee-completed-leg-line",paint:{"line-color":"#8996a3","line-width":5}}]);
+    } else {
+      renderLeg("bee-active-leg",points,[
+        {id:"bee-active-leg-halo",paint:{"line-color":"#ffffff","line-width":12}},
+        {id:"bee-active-leg-line",paint:{"line-color":"#087be6","line-width":8}}
+      ]);
+    }
+  });
   lastLegs = legs;
 }
 function formatDistance(metres) {
