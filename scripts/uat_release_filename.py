@@ -28,6 +28,18 @@ def verified_uat_version(metadata: dict) -> str:
     return str(version)
 
 
+def parse_install_floor(text: str) -> int:
+    """Validate the shared last-distributed install-code floor."""
+    raw = text.strip()
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", raw) or int(raw) >= 2100000000:
+        raise ValueError("Invalid UAT installation versionCode floor")
+    return int(raw)
+
+
+def install_floor() -> int:
+    return parse_install_floor(Path(__file__).with_name("uat_install_floor.txt").read_text(encoding="utf-8"))
+
+
 def verify_install_metadata(metadata: dict, properties: str, run_number: str) -> str:
     """Check the CI output before signing evidence and artifact upload."""
     actual = verified_uat_version(metadata)
@@ -37,8 +49,9 @@ def verify_install_metadata(metadata: dict, properties: str, run_number: str) ->
     if not isinstance(run_number, str) or not re.fullmatch(r"[1-9][0-9]*", run_number):
         raise ValueError("Expected a positive GitHub Actions run number")
     code = metadata["elements"][0].get("versionCode")
-    if type(code) is not int or not 1333 < code <= 2100000000:
-        raise ValueError("UAT versionCode must exceed shipped 1333 and fit Android limits")
+    floor = install_floor()
+    if type(code) is not int or not floor < code <= 2100000000:
+        raise ValueError(f"UAT versionCode must exceed shipped {floor} and fit Android limits")
     if code != 1000 + int(run_number):
         raise ValueError("UAT versionCode does not match the Actions run number")
     return actual
