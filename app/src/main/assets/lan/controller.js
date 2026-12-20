@@ -1,6 +1,6 @@
 import {parseCoordinate} from "/coordinate-format.mjs";
 import {installSavedLibrary} from "/saved-library.mjs";
-import { BRIGHT_STYLE_URL, samePosition, samePointSequence, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, refreshDestinationClock, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "/map-ui-policy.mjs";
+import { BRIGHT_STYLE_URL, samePosition, samePointSequence, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, createDestinationTimeBatch, refreshDestinationClocks, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "/map-ui-policy.mjs";
 const $ = id => document.getElementById(id);
 let token = null;
 let sessionDeadlineMs = 0;
@@ -1887,10 +1887,7 @@ function countryFlag(countryCode) {
 }
 function refreshSavedClocks() {
   if (!$("saved-dialog").open) return;
-  const now=new Date();
-  document.querySelectorAll(".saved-clock").forEach(clock => {
-    refreshDestinationClock(clock, now);
-  });
+  refreshDestinationClocks($("saved-list").querySelectorAll(".saved-clock"),new Date());
 }
 let savedTab="places";
 const savedSorts={places:"newest",routes:"existing"};
@@ -2024,6 +2021,7 @@ function renderSaved() {
         places.push(...group);
       }
     }
+    const formatClock = createDestinationTimeBatch();
     for (const place of places) {
       if (!Number.isFinite(place?.position?.lat) ||
           !Number.isFinite(place?.position?.lon)) continue;
@@ -2043,7 +2041,7 @@ function renderSaved() {
       const title=labelledText(name,"strong");title.className="saved-place-name";title.title=name;top.append(title);
       const clockRow=document.createElement("span");clockRow.className="saved-clock-row";
       const icon=labelledText("◷","span");icon.setAttribute("aria-hidden","true");
-      const clock=labelledText(destinationTime(place.timeZoneId,new Date(),place.countryCode),"span");
+      const clock=labelledText(formatClock(place.timeZoneId,place.countryCode),"span");
       clock.className="saved-clock";clock.dataset.timeZone=place.timeZoneId||"";
       clock.dataset.countryCode=place.countryCode||"";clock.title="收藏地點當地日期及時間";
       clockRow.append(icon,clock);top.append(clockRow);
