@@ -136,6 +136,15 @@ export function routeLegGeometry(state, mode, online = true) {
   return {completed:points(state.completedGeometry),active:points(state.activeLegGeometry)};
 }
 
+/** Independently update the two display-only leg sources. A null previous
+ * snapshot (including after style reload) forces both sources to be created. */
+export function renderChangedRouteLegs(previous, next, render) {
+  if (!previous || !samePointSequence(previous.completed,next.completed))
+    render("completed",next.completed);
+  if (!previous || !samePointSequence(previous.active,next.active))
+    render("active",next.active);
+}
+
 /** Warn before expiry. Never creates or extends a session. */
 export function sessionRenewalPrompt(remaining, dismissed, renewing, online) {
   const eligible = Number.isFinite(remaining) && remaining > 0 && remaining <= 300;
