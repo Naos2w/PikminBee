@@ -37,7 +37,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -116,12 +115,14 @@ internal fun FavouritesPanel(
     val selectedPlaceCategory = placeCategory?.takeIf(placeCategories::contains)
     val selectedRouteCategory = routeCategory?.takeIf(routeCategories::contains)
     val documentActions = savedLibraryDocumentActions(prefs) { managementMessage = it }
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var clockSnapshot by remember {
+        mutableStateOf(SavedPlaceTimePolicy.ClockSnapshot(System.currentTimeMillis()))
+    }
     LaunchedEffect(Unit) {
         while (true) {
             // Align updates to the actual minute boundary rather than opening time.
             delay(60_000L - System.currentTimeMillis() % 60_000L)
-            nowMillis = System.currentTimeMillis()
+            clockSnapshot = SavedPlaceTimePolicy.ClockSnapshot(System.currentTimeMillis())
         }
     }
     val display = remember(places, search, placeSort, selectedPlaceCategory) {
@@ -286,7 +287,12 @@ internal fun FavouritesPanel(
                                 }.getOrNull()
                             }
                         }
-                        val local = SavedPlaceTimePolicy.localClock(place.timeZoneId, nowMillis, place.countryCode)
+                        // Read the minute state here, not at the panel root. Other
+                        // card edits/recompositions can reuse the remembered clock.
+                        val clock = clockSnapshot
+                        val local = remember(clock, place.timeZoneId, place.countryCode) {
+                            clock.localClock(place.timeZoneId, place.countryCode)
+                        }
                         val dateTime = local ?: "—/— —:—"
                         Column(
                             Modifier.fillMaxWidth()
