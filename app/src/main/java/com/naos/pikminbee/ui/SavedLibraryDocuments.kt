@@ -2,9 +2,7 @@ package com.naos.pikminbee.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +28,7 @@ internal data class SavedLibraryDocumentActions(
 @Composable
 internal fun savedLibraryDocumentActions(
     prefs: AppPreferences,
-    onStatus: (String) -> Unit,
+    onStatus: (BeeNotice?) -> Unit,
 ): SavedLibraryDocumentActions {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
@@ -51,11 +49,11 @@ internal fun savedLibraryDocumentActions(
                 withContext(Dispatchers.IO) {
                     requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
                 }
-                onStatus("已匯出收藏備份")
+                onStatus(BeeNotice("已匯出收藏備份"))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                onStatus("無法寫入備份，請重新選擇儲存位置")
+                onStatus(BeeNotice("無法寫入備份，請重新選擇儲存位置", BeeNoticeKind.ERROR))
             } finally {
                 busy = false
             }
@@ -64,7 +62,7 @@ internal fun savedLibraryDocumentActions(
     val readBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         busy = true
-        onStatus("")
+        onStatus(null)
         scope.launch {
             try {
                 pending = withContext(Dispatchers.IO) {
@@ -74,22 +72,22 @@ internal fun savedLibraryDocumentActions(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                onStatus("無法讀取收藏備份，請確認檔案格式、完整性與容量")
+                onStatus(BeeNotice("無法讀取收藏備份，請確認檔案格式、完整性與容量", BeeNoticeKind.ERROR))
             } finally {
                 busy = false
             }
         }
     }
 
-    if (confirmExport) AlertDialog(
+    if (confirmExport) BeeDialog(
         onDismissRequest = { confirmExport = false },
-        title = { Text("匯出收藏備份？") },
+        title = "匯出收藏備份？",
         text = { Text("備份包含地點、路線、分類及座標。檔案未加密，請選擇你信任的儲存位置。") },
         confirmButton = {
-            TextButton(onClick = {
+            BeeTextAction("選擇儲存位置", onClick = {
                 confirmExport = false
                 busy = true
-                onStatus("")
+                onStatus(null)
                 scope.launch {
                     try {
                         exportBytes = withContext(Dispatchers.IO) {
@@ -100,23 +98,23 @@ internal fun savedLibraryDocumentActions(
                         throw cancelled
                     } catch (_: Exception) {
                         exportBytes = null
-                        onStatus("無法建立收藏備份，請確認收藏資料與容量")
+                        onStatus(BeeNotice("無法建立收藏備份，請確認收藏資料與容量", BeeNoticeKind.ERROR))
                     } finally {
                         busy = false
                     }
                 }
-            }) { Text("選擇儲存位置") }
+            })
         },
-        dismissButton = { TextButton(onClick = { confirmExport = false }) { Text("取消") } },
+        dismissButton = { BeeTextAction("取消", onClick = { confirmExport = false }) },
     )
 
     pending?.let { incoming ->
         val preview = incoming.preview
         val plan = incoming.plan
         val blockers = preview.blockers.joinToString("\n") { it.displayMessage() }
-        AlertDialog(
+        BeeDialog(
             onDismissRequest = { pending = null },
-            title = { Text("收藏匯入預覽") },
+            title = "收藏匯入預覽",
             text = {
                 Text(buildString {
                     append("地點  新增 ${preview.places.new}、相同 ${preview.places.identical}、衝突 ${preview.places.conflicting}")
@@ -129,28 +127,28 @@ internal fun savedLibraryDocumentActions(
                 })
             },
             confirmButton = {
-                TextButton(enabled = plan?.hasChanges == true, onClick = {
-                    if (plan == null) return@TextButton
+                BeeTextAction("新增收藏", enabled = plan?.hasChanges == true, onClick = {
+                    if (plan == null) return@BeeTextAction
                     pending = null
                     busy = true
                     scope.launch {
                         try {
                             val changed = withContext(Dispatchers.IO) { prefs.savedLibrary.restoreSavedLibrary(plan) }
-                            onStatus(if (changed) "已匯入收藏" else "收藏已相同")
+                            onStatus(BeeNotice(if (changed) "已匯入收藏" else "收藏已相同"))
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: IllegalStateException) {
-                            onStatus(error.message?.takeIf { it.startsWith("無法寫入") }
-                                ?: "收藏已更新，請重新開啟備份預覽")
+                            onStatus(BeeNotice(error.message?.takeIf { it.startsWith("無法寫入") }
+                                ?: "收藏已更新，請重新開啟備份預覽", BeeNoticeKind.ERROR))
                         } catch (_: Exception) {
-                            onStatus("無法匯入收藏，請重新開啟備份預覽")
+                            onStatus(BeeNotice("無法匯入收藏，請重新開啟備份預覽", BeeNoticeKind.ERROR))
                         } finally {
                             busy = false
                         }
                     }
-                }) { Text("新增收藏") }
+                })
             },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text("關閉") } },
+            dismissButton = { BeeTextAction("關閉", onClick = { pending = null }) },
         )
     }
 

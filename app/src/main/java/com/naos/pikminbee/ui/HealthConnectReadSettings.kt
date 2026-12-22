@@ -20,7 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -234,9 +234,10 @@ fun HealthConnectReadSettings(palette: NaosPalette) {
         HealthCard(palette) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(daily.title, color = muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                IconButton(enabled = !loading && providerAvailable && readAllowed, onClick = { read() }) {
-                    NaosActionIcon(NaosActionGlyph.REFRESH, if (readAllowed) palette.accent else muted,
-                        Modifier.semantics { contentDescription = "重新讀取今日步數" })
+                val canRefresh = !loading && providerAvailable && readAllowed
+                BeeIconButton(label = "重新讀取今日步數", enabled = canRefresh, onClick = { read() },
+                    state = if (loading) "讀取中" else null) {
+                    NaosActionIcon(NaosActionGlyph.REFRESH, if (canRefresh) palette.accent else LocalContentColor.current)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -252,7 +253,11 @@ fun HealthConnectReadSettings(palette: NaosPalette) {
                 is HealthConnectRealSteps.Result.Available -> "已更新 · 頁面開啟時自動刷新"
                 null -> if (loading) "讀取中…" else if (readAllowed) "準備更新" else "授權後可查詢 HC 彙總"
             }
-            Text(note, color = muted, fontSize = 12.sp)
+            BeeStatusNotice(BeeNotice(note, when {
+                loading && result == null -> BeeNoticeKind.LOADING
+                result == HealthConnectRealSteps.Result.ReadFailed -> BeeNoticeKind.ERROR
+                else -> BeeNoticeKind.INFO
+            }), color = muted)
             if (!readAllowed && providerAvailable) TextButton(
                 onClick = { requestHealthPermission(HealthConnectRealSteps.READ_STEPS) }) { Text("授權讀取") }
         }

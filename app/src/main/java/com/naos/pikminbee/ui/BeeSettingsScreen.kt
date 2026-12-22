@@ -4,18 +4,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.naos.pikminbee.lan.LanStatus
 import androidx.compose.foundation.layout.Box
@@ -94,7 +90,7 @@ fun BeeSettingsScreen(
 ) {
     val palette = NaosDesignSystem.palette(NaosThemeFamily.MINERAL, dark)
     val foreground = palette.ink
-    val muted = palette.muted
+    val muted = NaosDesignSystem.secondaryReadable(NaosThemeFamily.MINERAL, dark)
     val lan by LanStatus.display.collectAsState()
     var section by rememberSaveable { mutableStateOf<String?>(if (showWifiPanel) "wifi" else null) }
     LaunchedEffect(showWifiPanel) {
@@ -124,14 +120,12 @@ fun BeeSettingsScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (section != null) section = null else onBack() },
-                modifier = Modifier.size(48.dp).semantics { contentDescription = "返回" }) {
+            BeeIconButton(label = "返回", onClick = { if (section != null) section = null else onBack() }) {
                 Text("‹", fontSize = 27.sp, color = foreground)
             }
             Text(section?.let { titles[it] } ?: "設定", fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 color = foreground, modifier = Modifier.weight(1f))
-            IconButton(onClick = { helpOpen = true },
-                modifier = Modifier.size(48.dp).semantics { contentDescription = "設定說明" }) {
+            BeeIconButton(label = "設定說明", onClick = { helpOpen = true }) {
                 Text("?", fontSize = 21.sp, color = foreground)
             }
         }
@@ -141,9 +135,21 @@ fun BeeSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (section == null) {
-                Surface(modifier = Modifier.fillMaxWidth(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                    color = palette.surface) {
+                val rows = listOf(
+                    Triple("route", NaosActionGlyph.SPEED, "%.1f".format(java.util.Locale.US, virtualStrideMetres * 100).removeSuffix(".0") + " 公分"),
+                    Triple("gps", NaosActionGlyph.REAL_GPS, if (mockGpsJitterLevel == MockGpsJitterLevel.OFF) "關閉" else "${mockGpsJitterLevel.metres} 公尺"),
+                    Triple("overlay", NaosActionGlyph.MORE, ""),
+                    Triple("wifi", NaosActionGlyph.WIFI, lan.connection.label),
+                    Triple("permission", NaosActionGlyph.DONE, ""),
+                    Triple("health", NaosActionGlyph.STEPS, "Health Connect"),
+                )
+                val navigationRow: @Composable (String) -> Unit = { id ->
+                    val (_, glyph, value) = rows.first { it.first == id }
+                    BeeNavigationRow(titles.getValue(id), glyph, value, palette, muted,
+                        onClick = { section = id })
+                }
+                BeeSectionLabel("一般", muted)
+                BeeUiCard(palette) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("介面外觀", fontWeight = FontWeight.SemiBold, color = foreground)
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -164,108 +170,93 @@ fun BeeSettingsScreen(
                         }
                     }
                 }
-                Surface(modifier = Modifier.fillMaxWidth(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                    color = palette.surface) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("預設速度", fontWeight = FontWeight.SemiBold, color = foreground)
-                        androidx.compose.foundation.layout.FlowRow(
-                            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            WalkSpeedPreset.entries.forEach { option ->
-                                FilterChip(selected = !customOpen && defaultSpeed.mode == WalkSpeedMode.PRESET &&
-                                    defaultSpeed.preset == option, onClick = {
-                                        customOpen = false
-                                        onDefaultSpeed(WalkSpeedProfile.preset(option))
-                                    }, label = {
-                                        Text(option.label + "\n" + WalkSpeedProfile.number(option.kilometresPerHour),
-                                            fontSize = 11.sp, lineHeight = 15.sp)
-                                    })
+                BeeSectionLabel("預設參數", muted)
+                BeeUiCard(palette) {
+                    Column {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("預設速度", fontWeight = FontWeight.SemiBold, color = foreground)
+                            androidx.compose.foundation.layout.FlowRow(
+                                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                WalkSpeedPreset.entries.forEach { option ->
+                                    FilterChip(selected = !customOpen && defaultSpeed.mode == WalkSpeedMode.PRESET &&
+                                        defaultSpeed.preset == option, onClick = {
+                                            customOpen = false
+                                            onDefaultSpeed(WalkSpeedProfile.preset(option))
+                                        }, label = {
+                                            Text(option.label + "\n" + WalkSpeedProfile.number(option.kilometresPerHour),
+                                                fontSize = 11.sp, lineHeight = 15.sp)
+                                        })
+                                }
+                                FilterChip(selected = customOpen, onClick = { customOpen = true },
+                                    label = { Text("自訂", fontSize = 11.sp) })
                             }
-                            FilterChip(selected = customOpen, onClick = { customOpen = true },
-                                label = { Text("自訂", fontSize = 11.sp) })
+                            if (customOpen) {
+                                val focusManager = LocalFocusManager.current
+                                val number = customValue.trim().replace(',', '.')
+                                val valid = WalkSpeedProfile.tryFixed(number)
+                                val min = WalkSpeedProfile.number(WalkSpeedProfile.MIN_KMH)
+                                val max = WalkSpeedProfile.number(WalkSpeedProfile.MAX_KMH)
+                                val value = number.toDoubleOrNull()
+                                val hint = when {
+                                    valid != null || customValue.isBlank() -> "範圍 $min–$max km/h"
+                                    value == null || !value.isFinite() -> "請輸入 $min–$max 之間的數字"
+                                    value < WalkSpeedProfile.MIN_KMH -> "最慢 $min km/h，請調高"
+                                    else -> "最快 $max km/h，請調低"
+                                }
+                                fun saveSpeed() {
+                                    val profile = valid ?: return
+                                    onDefaultSpeed(profile)
+                                    focusManager.clearFocus()
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedTextField(
+                                        value = customValue,
+                                        onValueChange = { customValue = it },
+                                        label = { Text("自訂速度（km/h）") },
+                                        singleLine = true,
+                                        supportingText = {
+                                            Text(hint, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                        },
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done,
+                                        ),
+                                        keyboardActions = KeyboardActions(onDone = { saveSpeed() }),
+                                        isError = valid == null && customValue.isNotBlank(),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(enabled = valid != null, onClick = ::saveSpeed) { Text("儲存") }
+                                }
+                            }
+                            Text("下次啟動 App：${defaultSpeed.display}", color = muted, fontSize = 12.sp)
                         }
-                        if (customOpen) {
-                            val focusManager = LocalFocusManager.current
-                            val number = customValue.trim().replace(',', '.')
-                            val valid = WalkSpeedProfile.tryFixed(number)
-                            val min = WalkSpeedProfile.number(WalkSpeedProfile.MIN_KMH)
-                            val max = WalkSpeedProfile.number(WalkSpeedProfile.MAX_KMH)
-                            val value = number.toDoubleOrNull()
-                            val hint = when {
-                                valid != null || customValue.isBlank() -> "範圍 $min–$max km/h"
-                                value == null || !value.isFinite() -> "請輸入 $min–$max 之間的數字"
-                                value < WalkSpeedProfile.MIN_KMH -> "最慢 $min km/h，請調高"
-                                else -> "最快 $max km/h，請調低"
-                            }
-                            fun saveSpeed() {
-                                val profile = valid ?: return
-                                onDefaultSpeed(profile)
-                                focusManager.clearFocus()
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedTextField(
-                                    value = customValue,
-                                    onValueChange = { customValue = it },
-                                    label = { Text("自訂速度（km/h）") },
-                                    singleLine = true,
-                                    supportingText = {
-                                        Text(hint, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                    },
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done,
-                                    ),
-                                    keyboardActions = KeyboardActions(onDone = { saveSpeed() }),
-                                    isError = valid == null && customValue.isNotBlank(),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(enabled = valid != null, onClick = ::saveSpeed) { Text("儲存") }
-                            }
-                        }
-                        Text("下次啟動 App：${defaultSpeed.display}", color = muted, fontSize = 12.sp)
+                        HorizontalDivider(color = palette.stroke)
+                        navigationRow("route")
                     }
                 }
-                Surface(modifier = Modifier.fillMaxWidth(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                    color = palette.surface) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .toggleable(value = overlayVisible, role = Role.Switch, onValueChange = { onOverlay() }),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("懸浮控制", modifier = Modifier.weight(1f), color = foreground)
-                            Switch(checked = overlayVisible, onCheckedChange = null)
+                BeeSectionLabel("裝置與連線", muted)
+                BeeUiCard(palette) {
+                    Column {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            BeeToggleRow("懸浮控制", overlayVisible, palette, { onOverlay() })
+                            BeeToggleRow("長按圖示提示", overlayHoldHints, palette, onOverlayHoldHints)
+                            if (statusMessage.contains("懸浮") || statusMessage.contains("授權")) {
+                                Text(statusMessage, color = muted, fontSize = 12.sp)
+                            }
                         }
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .toggleable(value = overlayHoldHints, role = Role.Switch, onValueChange = onOverlayHoldHints),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("長按圖示提示", modifier = Modifier.weight(1f), color = foreground)
-                            Switch(checked = overlayHoldHints, onCheckedChange = null)
-                        }
-                        if (statusMessage.contains("懸浮") || statusMessage.contains("授權")) {
-                            Text(statusMessage, color = muted, fontSize = 12.sp)
-                        }
+                        HorizontalDivider(color = palette.stroke)
+                        navigationRow("overlay")
+                        HorizontalDivider(color = palette.stroke)
+                        navigationRow("wifi")
+                        HorizontalDivider(color = palette.stroke)
+                        navigationRow("permission")
                     }
                 }
-                val rows = listOf(
-                    Triple("route", NaosActionGlyph.SPEED, "%.1f".format(java.util.Locale.US, virtualStrideMetres * 100).removeSuffix(".0") + " 公分"),
-                    Triple("gps", NaosActionGlyph.REAL_GPS, if (mockGpsJitterLevel == MockGpsJitterLevel.OFF) "關閉" else "${mockGpsJitterLevel.metres} 公尺"),
-                    Triple("overlay", NaosActionGlyph.MORE, ""),
-                    Triple("wifi", NaosActionGlyph.WIFI, lan.connection.label),
-                    Triple("permission", NaosActionGlyph.STEPS, ""),
-                    Triple("health", NaosActionGlyph.STEPS, "Health Connect"),
-                )
-                rows.forEach { (id, glyph, value) ->
-                    Surface(modifier = Modifier.fillMaxWidth().clickable { section = id },
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = palette.surface) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            NaosActionIcon(glyph, foreground)
-                            Text(titles.getValue(id), color = foreground, fontSize = 15.sp,
-                                modifier = Modifier.weight(1f))
-                            if (value.isNotBlank()) Text(value, color = muted, fontSize = 11.sp,
-                                maxLines = 2)
-                            Text("›", color = muted, fontSize = 23.sp)
-                        }
+                BeeSectionLabel("資料與診斷", muted)
+                BeeUiCard(palette) {
+                    Column {
+                        navigationRow("health")
+                        HorizontalDivider(color = palette.stroke)
+                        navigationRow("gps")
                     }
                 }
                 SelectionContainer {
@@ -353,9 +344,9 @@ fun BeeSettingsScreen(
             }
         }
     }
-    if (helpOpen) AlertDialog(
+    if (helpOpen) BeeDialog(
         onDismissRequest = { helpOpen = false },
-        title = { Text("設定說明") },
+        title = "設定說明",
         text = { Text(when (section) {
             "map" -> "選擇地圖與介面主題，設定保存在手機。"
             "route" -> "步幅用來估算下一次虛擬行走的步數。"
@@ -366,6 +357,6 @@ fun BeeSettingsScreen(
             "health" -> "今日步數讀取、實際感測器計步、真實步數同步及懸浮統計可獨立管理。路線估算依 Health Connect 系統寫入權限，行走時自動分段同步（手動估算紀錄），健康資料不傳送至 Web。"
             else -> "點分類查看及修改相關設定；返回可回到設定首頁。"
         }) },
-        confirmButton = { TextButton(onClick = { helpOpen = false }) { Text("關閉") } },
+        confirmButton = { BeeTextAction("關閉", onClick = { helpOpen = false }) },
     )
 }
