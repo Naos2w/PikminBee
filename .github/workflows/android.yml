@@ -81,7 +81,7 @@ jobs:
           test -n "$PIKMINBEE_CHROME"
           node scripts/test_lan_help_layout.mjs
       - name: Verify source (no APK packaging)
-        run: ./gradlew :core:domain:test :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain
+        run: ./gradlew :core:domain:test :app:testDebugUnitTest :app:lintDebug :ui-probe:lintDebug --no-daemon --console=plain
       - name: Validate UAT delivery certificate
         if: github.event_name == 'workflow_dispatch' && inputs.package_apk == true
         env:
