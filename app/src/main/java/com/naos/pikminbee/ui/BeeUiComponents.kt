@@ -2,8 +2,6 @@ package com.naos.pikminbee.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -29,6 +27,10 @@ internal object BeeUiTokens {
     val groupPadding = 12.dp
     val rowSpacing = 10.dp
     val secondarySize = 12.sp
+
+    /** No duplicate count until an actual filter is active. */
+    fun filteredCountLabel(total: Int, visible: Int, filtered: Boolean): String? =
+        if (filtered) "搜尋結果：$visible / $total 筆" else null
 }
 
 @Composable

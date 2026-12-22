@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -140,6 +141,20 @@ fun BeeSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (section == null) {
+                val rows = listOf(
+                    Triple("route", NaosActionGlyph.SPEED, "%.1f".format(java.util.Locale.US, virtualStrideMetres * 100).removeSuffix(".0") + " 公分"),
+                    Triple("gps", NaosActionGlyph.REAL_GPS, if (mockGpsJitterLevel == MockGpsJitterLevel.OFF) "關閉" else "${mockGpsJitterLevel.metres} 公尺"),
+                    Triple("overlay", NaosActionGlyph.MORE, ""),
+                    Triple("wifi", NaosActionGlyph.WIFI, lan.connection.label),
+                    Triple("permission", NaosActionGlyph.DONE, ""),
+                    Triple("health", NaosActionGlyph.STEPS, "Health Connect"),
+                )
+                val navigationRow: @Composable (String) -> Unit = { id ->
+                    val (_, glyph, value) = rows.first { it.first == id }
+                    BeeNavigationRow(titles.getValue(id), glyph, value, palette, muted,
+                        onClick = { section = id })
+                }
+                BeeSectionLabel("一般", muted)
                 BeeUiCard(palette) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("介面外觀", fontWeight = FontWeight.SemiBold, color = foreground)
@@ -161,85 +176,93 @@ fun BeeSettingsScreen(
                         }
                     }
                 }
+                BeeSectionLabel("預設參數", muted)
                 BeeUiCard(palette) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("預設速度", fontWeight = FontWeight.SemiBold, color = foreground)
-                        androidx.compose.foundation.layout.FlowRow(
-                            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            WalkSpeedPreset.entries.forEach { option ->
-                                FilterChip(selected = !customOpen && defaultSpeed.mode == WalkSpeedMode.PRESET &&
-                                    defaultSpeed.preset == option, onClick = {
-                                        customOpen = false
-                                        onDefaultSpeed(WalkSpeedProfile.preset(option))
-                                    }, label = {
-                                        Text(option.label + "\n" + WalkSpeedProfile.number(option.kilometresPerHour),
-                                            fontSize = 11.sp, lineHeight = 15.sp)
-                                    })
+                    Column {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("預設速度", fontWeight = FontWeight.SemiBold, color = foreground)
+                            androidx.compose.foundation.layout.FlowRow(
+                                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                WalkSpeedPreset.entries.forEach { option ->
+                                    FilterChip(selected = !customOpen && defaultSpeed.mode == WalkSpeedMode.PRESET &&
+                                        defaultSpeed.preset == option, onClick = {
+                                            customOpen = false
+                                            onDefaultSpeed(WalkSpeedProfile.preset(option))
+                                        }, label = {
+                                            Text(option.label + "\n" + WalkSpeedProfile.number(option.kilometresPerHour),
+                                                fontSize = 11.sp, lineHeight = 15.sp)
+                                        })
+                                }
+                                FilterChip(selected = customOpen, onClick = { customOpen = true },
+                                    label = { Text("自訂", fontSize = 11.sp) })
                             }
-                            FilterChip(selected = customOpen, onClick = { customOpen = true },
-                                label = { Text("自訂", fontSize = 11.sp) })
+                            if (customOpen) {
+                                val focusManager = LocalFocusManager.current
+                                val number = customValue.trim().replace(',', '.')
+                                val valid = WalkSpeedProfile.tryFixed(number)
+                                val min = WalkSpeedProfile.number(WalkSpeedProfile.MIN_KMH)
+                                val max = WalkSpeedProfile.number(WalkSpeedProfile.MAX_KMH)
+                                val value = number.toDoubleOrNull()
+                                val hint = when {
+                                    valid != null || customValue.isBlank() -> "範圍 $min–$max km/h"
+                                    value == null || !value.isFinite() -> "請輸入 $min–$max 之間的數字"
+                                    value < WalkSpeedProfile.MIN_KMH -> "最慢 $min km/h，請調高"
+                                    else -> "最快 $max km/h，請調低"
+                                }
+                                fun saveSpeed() {
+                                    val profile = valid ?: return
+                                    onDefaultSpeed(profile)
+                                    focusManager.clearFocus()
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedTextField(
+                                        value = customValue,
+                                        onValueChange = { customValue = it },
+                                        label = { Text("自訂速度（km/h）") },
+                                        singleLine = true,
+                                        supportingText = {
+                                            Text(hint, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                        },
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done,
+                                        ),
+                                        keyboardActions = KeyboardActions(onDone = { saveSpeed() }),
+                                        isError = valid == null && customValue.isNotBlank(),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(enabled = valid != null, onClick = ::saveSpeed) { Text("儲存") }
+                                }
+                            }
+                            Text("下次啟動 App：${defaultSpeed.display}", color = muted, fontSize = 12.sp)
                         }
-                        if (customOpen) {
-                            val focusManager = LocalFocusManager.current
-                            val number = customValue.trim().replace(',', '.')
-                            val valid = WalkSpeedProfile.tryFixed(number)
-                            val min = WalkSpeedProfile.number(WalkSpeedProfile.MIN_KMH)
-                            val max = WalkSpeedProfile.number(WalkSpeedProfile.MAX_KMH)
-                            val value = number.toDoubleOrNull()
-                            val hint = when {
-                                valid != null || customValue.isBlank() -> "範圍 $min–$max km/h"
-                                value == null || !value.isFinite() -> "請輸入 $min–$max 之間的數字"
-                                value < WalkSpeedProfile.MIN_KMH -> "最慢 $min km/h，請調高"
-                                else -> "最快 $max km/h，請調低"
-                            }
-                            fun saveSpeed() {
-                                val profile = valid ?: return
-                                onDefaultSpeed(profile)
-                                focusManager.clearFocus()
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedTextField(
-                                    value = customValue,
-                                    onValueChange = { customValue = it },
-                                    label = { Text("自訂速度（km/h）") },
-                                    singleLine = true,
-                                    supportingText = {
-                                        Text(hint, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                    },
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done,
-                                    ),
-                                    keyboardActions = KeyboardActions(onDone = { saveSpeed() }),
-                                    isError = valid == null && customValue.isNotBlank(),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(enabled = valid != null, onClick = ::saveSpeed) { Text("儲存") }
-                            }
-                        }
-                        Text("下次啟動 App：${defaultSpeed.display}", color = muted, fontSize = 12.sp)
+                        HorizontalDivider(color = palette.stroke)
+                        navigationRow("route")
                     }
                 }
+                BeeSectionLabel("裝置與連線", muted)
                 BeeUiCard(palette) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        BeeToggleRow("懸浮控制", overlayVisible, palette, { onOverlay() })
-                        BeeToggleRow("長按圖示提示", overlayHoldHints, palette, onOverlayHoldHints)
-                        if (statusMessage.contains("懸浮") || statusMessage.contains("授權")) {
-                            Text(statusMessage, color = muted, fontSize = 12.sp)
+                    Column {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            BeeToggleRow("懸浮控制", overlayVisible, palette, { onOverlay() })
+                            BeeToggleRow("長按圖示提示", overlayHoldHints, palette, onOverlayHoldHints)
+                            if (statusMessage.contains("懸浮") || statusMessage.contains("授權")) {
+                                Text(statusMessage, color = muted, fontSize = 12.sp)
+                            }
                         }
+                        HorizontalDivider(color = palette.stroke)
+                        navigationRow("overlay")
+                        HorizontalDivider(color = palette.stroke)
+                        navigationRow("wifi")
+                        HorizontalDivider(color = palette.stroke)
+                        navigationRow("permission")
                     }
                 }
-                val rows = listOf(
-                    Triple("route", NaosActionGlyph.SPEED, "%.1f".format(java.util.Locale.US, virtualStrideMetres * 100).removeSuffix(".0") + " 公分"),
-                    Triple("gps", NaosActionGlyph.REAL_GPS, if (mockGpsJitterLevel == MockGpsJitterLevel.OFF) "關閉" else "${mockGpsJitterLevel.metres} 公尺"),
-                    Triple("overlay", NaosActionGlyph.MORE, ""),
-                    Triple("wifi", NaosActionGlyph.WIFI, lan.connection.label),
-                    Triple("permission", NaosActionGlyph.STEPS, ""),
-                    Triple("health", NaosActionGlyph.STEPS, "Health Connect"),
-                )
-                rows.forEach { (id, glyph, value) ->
-                    BeeUiCard(palette) {
-                        BeeNavigationRow(titles.getValue(id), glyph, value, palette, muted,
-                            onClick = { section = id })
+                BeeSectionLabel("資料與診斷", muted)
+                BeeUiCard(palette) {
+                    Column {
+                        navigationRow("health")
+                        HorizontalDivider(color = palette.stroke)
+                        navigationRow("gps")
                     }
                 }
                 SelectionContainer {

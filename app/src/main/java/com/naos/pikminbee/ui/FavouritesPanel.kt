@@ -211,17 +211,17 @@ internal fun FavouritesPanel(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (showingRoutes) {
                     OutlinedButton(onClick = { showingRoutes = false }, modifier = Modifier.weight(1f)) {
-                        Text("地點（${display.size}）")
+                        Text("地點（${places.size}）")
                     }
                     Button(onClick = { showingRoutes = true }, modifier = Modifier.weight(1f)) {
-                        Text("路線（${displayedRoutes.size}）")
+                        Text("路線（${routes.size}）")
                     }
                 } else {
                     Button(onClick = { showingRoutes = false }, modifier = Modifier.weight(1f)) {
-                        Text("地點（${display.size}）")
+                        Text("地點（${places.size}）")
                     }
                     OutlinedButton(onClick = { showingRoutes = true }, modifier = Modifier.weight(1f)) {
-                        Text("路線（${displayedRoutes.size}）")
+                        Text("路線（${routes.size}）")
                     }
                 }
             }
@@ -252,6 +252,16 @@ internal fun FavouritesPanel(
                         )
                     }
                 }
+                val filterApplied = search.isNotBlank() ||
+                    (if (showingRoutes) selectedRouteCategory != null else selectedPlaceCategory != null)
+                BeeUiTokens.filteredCountLabel(
+                    total = if (showingRoutes) routes.size else places.size,
+                    visible = if (showingRoutes) displayedRoutes.size else display.size,
+                    filtered = filterApplied,
+                )?.let { result ->
+                    Text(result, color = foreground, fontSize = BeeUiTokens.secondarySize,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
             }
         }
     }
@@ -274,10 +284,10 @@ internal fun FavouritesPanel(
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (scrollControls) item(key = "controls") { controls() }
                 if (showingRoutes) {
-                    item(key = "routes") { routeContent(displayedRoutes, search.isNotBlank()) }
+                    item(key = "routes") { routeContent(displayedRoutes, search.isNotBlank() || selectedRouteCategory != null) }
                 } else {
                     if (display.isEmpty()) item(key = "places-empty") {
-                        Text(if (search.isNotEmpty()) "沒有符合搜尋條件的地點" else "尚無收藏地點",
+                        Text(if (search.isNotBlank() || selectedPlaceCategory != null) "沒有符合搜尋條件的地點" else "尚無收藏地點",
                             color = muted, fontSize = 13.sp)
                     }
                     items(groupedDisplay, key = { "place-${it.id}" }) { place ->
