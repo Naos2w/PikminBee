@@ -70,6 +70,7 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_frame_timing_baseline.py'
           python3 -m unittest discover -s scripts -p 'test_compare_frame_timing_baselines.py'
           python3 -m unittest discover -s scripts -p 'test_process_resource_baseline.py'
+          python3 -m unittest discover -s scripts -p 'test_ui_graphics_compare.py'
           python3 -m unittest discover -s scripts -p 'test_lan_network_baseline.py'
           node --test scripts/test_web_poll_capture.mjs
       - name: Verify map and shared coordinate formats
@@ -80,7 +81,7 @@ jobs:
           test -n "$PIKMINBEE_CHROME"
           node scripts/test_lan_help_layout.mjs
       - name: Verify source (no APK packaging)
-        run: ./gradlew :core:domain:test :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain
+        run: ./gradlew :core:domain:test :app:testDebugUnitTest :app:lintDebug :ui-probe:lintDebug --no-daemon --console=plain
       - name: Validate UAT delivery certificate
         if: github.event_name == 'workflow_dispatch' && inputs.package_apk == true
         env:

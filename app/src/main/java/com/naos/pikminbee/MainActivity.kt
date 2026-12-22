@@ -38,8 +38,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -77,6 +75,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.naos.pikminbee.ui.ExperimentalVisualSheet
+import com.naos.pikminbee.ui.VisualSheetPolicy
+import com.naos.pikminbee.ui.rememberNativeVisualSheetRequired
 import com.naos.pikminbee.data.AppPreferences
 import com.naos.pikminbee.data.PlaceLookup
 import com.naos.pikminbee.data.PlaceSuggestion
@@ -253,6 +254,9 @@ private fun PikminBeeScreen() {
     }
     val places by SavedPlaceState.places.collectAsState()
     var showFavourites by rememberSaveable { mutableStateOf(false) }
+    var preferSameWindowSheet by remember { mutableStateOf(false) }
+    val nativeSheetRequired = rememberNativeVisualSheetRequired()
+    val allowVisualSheetExperiment = VisualSheetPolicy.canExperiment(BuildConfig.DEBUG, nativeSheetRequired)
     var favouritePlaceSort by rememberSaveable { mutableStateOf(SavedPlaceListPolicy.Sort.NEWEST) }
     var favouritePlacesGrouped by rememberSaveable { mutableStateOf(false) }
     var favouriteRouteSort by rememberSaveable { mutableStateOf(SavedRouteListPolicy.Sort.EXISTING) }
@@ -1546,14 +1550,17 @@ private fun PikminBeeScreen() {
             )
                 }
             }
-        }
         if (showFavourites && activePage == BeePage.MAP) {
-            ModalBottomSheet(
+            ExperimentalVisualSheet(
+                sameWindow = VisualSheetPolicy.useSameWindow(preferSameWindowSheet, allowVisualSheetExperiment),
+                allowSwitch = allowVisualSheetExperiment,
+                onSwitch = {
+                    preferSameWindowSheet = !preferSameWindowSheet
+                    showFavourites = false
+                },
                 onDismissRequest = { showFavourites = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = semantic.surface,
                 contentColor = foreground,
-                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
             ) {
                 FavouritesPanel(
                     prefs = prefs,
@@ -1659,6 +1666,7 @@ private fun PikminBeeScreen() {
                     },
                 )
             }
+        }
         }
         saveRouteRevision?.let { revision ->
             AlertDialog(
