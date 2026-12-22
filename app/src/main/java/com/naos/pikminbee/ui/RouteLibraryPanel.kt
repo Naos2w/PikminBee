@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
@@ -58,7 +57,9 @@ fun RouteLibraryPanel(
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         run {
             if (routes.isEmpty()) {
-                Text(if (searching) "沒有符合搜尋條件的路線" else if (needsWaypoint) "先在地圖加入路點，再按 ＋ 收藏" else "尚未收藏任何路線。", color = muted, fontSize = 12.sp)
+                BeeEmptyState(beeCollectionEmptyLabel(searching, routes = true), muted,
+                    description = if (searching) "可調整搜尋文字或分類。"
+                    else if (needsWaypoint) "先在地圖加入路點，再按 ＋ 收藏" else null)
             } else {
                 // Legacy storage may contain duplicate route IDs; never drop a row or rewrite its data.
                 val rowKeys = remember(routes) { savedRouteRowKeys(routes.map { it.id }) }
@@ -100,9 +101,9 @@ fun RouteLibraryPanel(
     editing?.let { route ->
         var editedName by remember(route.id) { mutableStateOf(route.name) }
         var failed by remember(route.id) { mutableStateOf(false) }
-        AlertDialog(
+        BeeDialog(
             onDismissRequest = { editing = null },
-            title = { Text("修改路線名稱") },
+            title = "修改路線名稱",
             text = {
                 OutlinedTextField(
                     value = editedName, onValueChange = { editedName = it.take(60); failed = false },
@@ -111,26 +112,26 @@ fun RouteLibraryPanel(
                 )
             },
             confirmButton = {
-                TextButton(enabled = editedName.isNotBlank(), onClick = {
+                BeeTextAction("儲存", enabled = editedName.isNotBlank(), onClick = {
                     if (onRename(route, editedName.trim())) editing = null else failed = true
-                }) { Text("儲存") }
+                })
             },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("取消") } },
+            dismissButton = { BeeTextAction("取消", onClick = { editing = null }) },
         )
     }
     deleteCandidate?.let { candidate ->
-        AlertDialog(
+        BeeDialog(
             onDismissRequest = { deleteCandidate = null },
-            title = { Text("刪除收藏路線？") },
+            title = "刪除收藏路線？",
             text = { Text("「" + candidate.name + "」將從本機收藏移除；目前草稿與正在執行的定位不會變動。") },
             confirmButton = {
-                TextButton(onClick = {
+                BeeTextAction("確認刪除", destructive = true, onClick = {
                     onDelete(candidate)
                     deleteCandidate = null
-                }) { Text("確認刪除", color = Color(0xFFC54F4F)) }
+                })
             },
             dismissButton = {
-                TextButton(onClick = { deleteCandidate = null }) { Text("取消") }
+                BeeTextAction("取消", onClick = { deleteCandidate = null })
             },
         )
     }

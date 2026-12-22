@@ -6,9 +6,9 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,7 +75,7 @@ internal fun MapModeTabs(
             val tint = if (isCurrent) palette.onAccent else palette.ink
             Surface(
                 onClick = { if (isSettings) onSettings() else onMode(index) },
-                modifier = Modifier.weight(1f).height(height).semantics {
+                modifier = Modifier.weight(1f).heightIn(min = height).semantics {
                     if (!isSettings) selected = isCurrent
                     contentDescription = when {
                         isSettings -> "開啟設定"
@@ -88,7 +88,7 @@ internal fun MapModeTabs(
                 contentColor = tint,
             ) {
                 Column(
-                    Modifier.fillMaxSize(),
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {

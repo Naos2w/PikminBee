@@ -60,6 +60,36 @@ class NaosDesignSystemTest {
         }
     }
 
+    @Test fun readableSecondaryMineralTextPreservesCanonicalPaletteAndMeetsContrast() {
+        fun luminance(c: androidx.compose.ui.graphics.Color): Double {
+            fun linear(v: Float): Double =
+                if (v <= 0.04045f) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+            return 0.2126 * linear(c.red) + 0.7152 * linear(c.green) + 0.0722 * linear(c.blue)
+        }
+        fun ratio(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color): Double {
+            val x = luminance(a)
+            val y = luminance(b)
+            return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
+        }
+        val light = NaosDesignSystem.palette(NaosThemeFamily.MINERAL, false)
+        val dark = NaosDesignSystem.palette(NaosThemeFamily.MINERAL, true)
+        val readableLight = NaosDesignSystem.secondaryReadable(NaosThemeFamily.MINERAL, false)
+        val readableDark = NaosDesignSystem.secondaryReadable(NaosThemeFamily.MINERAL, true)
+        assertEquals(0xFF778990L, light.muted.value.toLong() ushr 32)
+        assertEquals(0xFF586B73L, readableLight.value.toLong() ushr 32)
+        assertEquals(dark.muted, readableDark)
+        listOf(light to readableLight, dark to readableDark).forEach { (palette, readable) ->
+            assertTrue(ratio(readable, palette.bg) >= 4.5)
+            assertTrue(ratio(readable, palette.surface) >= 4.5)
+        }
+        NaosThemeFamily.entries.filter { it != NaosThemeFamily.MINERAL }.forEach { theme ->
+            listOf(false, true).forEach { isDark ->
+                assertEquals(NaosDesignSystem.palette(theme, isDark).muted,
+                    NaosDesignSystem.secondaryReadable(theme, isDark))
+            }
+        }
+    }
+
     @Test fun materialDefaultsAndMotionMatchApprovedKit() {
         val visual = NaosVisualState()
         assertEquals(NaosThemeFamily.SAGE, visual.family)
