@@ -9,7 +9,7 @@
 // Design-only, fully synthetic. No external requests, APIs, storage, GPS or functional controls.
 const titles=[
 ["主畫面地圖","地圖優先，簡化重複模式資訊；層級與停用狀態清晰。","#143 / #26"],
-["座標輸入","原有輸入欄位；把格式與錯誤提示靠近欄位。","#143 / #152"],
+["座標輸入","保留頂部既有輸入列，格式錯誤在原欄位旁提示；不另開面板。","#143 / #152"],
 ["路線草稿與預覽","同一組草稿資料，只調整狀態標籤、摘要層級。","#142"],
 ["路點清單","固定序號和欄位對齊，完整文字與更多選單清楚區分。","#142"],
 ["地點收藏","保留核准四欄；搜尋時區分結果數與總數。","#141 / #149"],
@@ -41,7 +41,7 @@ const lab=(t)=>'<div class="label">'+t+'</div>';
 const badge=(t)=>'<span class="badge">'+t+'</span>';
 const nav=(sel)=>'<div class="nav">'+[['map','瞬移'],['route','路線'],['settings','設定']].map(([i,t],j)=>'<div class="tab '+(j===sel?'selected':'')+'"><em>'+sym[i]+'</em>'+t+'</div>').join('')+'</div>';
 const map=()=>'<div class="map"><canvas width="416" height="696"></canvas><div class="maptext">合成地圖・僅設計示意</div></div>';
-const maptop=(b,route=false)=>'<div class="maptop">'+ico('◎')+'<div class="input">'+(!b?lab(route?'路線':'瞬移'):'')+'<div class="text">'+(route?'路線草稿':'輸入緯度、經度')+'</div></div>'+ico('edit')+'<span class="ico inactive">➤</span>'+ico('bookmark')+'</div>';
+const maptop=(b,route=false,invalid=false)=>'<div class="maptop">'+ico('◎')+'<div class="input">'+(!b?lab(route?'路線':'瞬移'):'')+'<div class="text">'+(invalid?'格式錯誤的示例':route?'路線草稿':'輸入緯度、經度')+'</div>'+(invalid?'<div class="minor" style="color:'+(b?'var(--bad)':'var(--muted)')+'">'+(b?'無法辨識座標格式':'格式不正確')+'</div>':'')+'</div>'+ico('edit')+'<span class="ico inactive">➤</span>'+ico('bookmark')+'</div>';
 const wrap=(html)=>'<div class="page">'+html+'</div>';
 const listPlace=(b,n,clock)=>'<div class="fav"><div class="topline"><span class="name"><i class="flag"></i>'+n+'</span><span class="clock">◷ '+clock+'</span></div><div class="bottomline"><span>合成座標（不含真實值）</span><span>⋯</span></div></div>';
 const routeRow=(n,v)=>'<div class="fav"><div class="topline"><span class="name">⌁ '+n+'</span><span class="clock">'+v+'</span></div><div class="bottomline"><span>合成示例</span><span>載入　⋯</span></div></div>';
@@ -51,7 +51,7 @@ function screen(i,b,dark){
  const header=bar;
  switch(i){
  case 0:return map()+maptop(b)+ '<div class="locate">⊙</div>'+nav(0);
- case 1:return map()+maptop(b)+'<div class="sheet"><div class="handle"></div>'+title('座標輸入')+lab('緯度、經度')+field('格式錯誤的示例')+(b?'<div class="text" style="color:var(--bad)">無法辨識座標格式</div>'+minor('請檢查輸入內容。'):minor('格式不正確'))+'<div class="btns"><span class="btn">取消</span><span class="btn" style="color:var(--muted);background:var(--soft)">確認（不可用）</span></div>'+'</div>'+nav(0);
+ case 1:return map()+maptop(b,false,true)+'<div class="locate">⊙</div>'+nav(0);
  case 2:return map()+maptop(b,true)+'<div class="sheet"><div class="handle"></div>'+(!b?lab('路線草稿'):badge('草稿・未執行'))+'<div class="summary"><div class="lead">'+title('3 個路點')+minor('合成資料・尚未預覽')+'</div><span class="ico">‹</span></div>'+btns(['返回','預覽'],1)+'</div>'+nav(1);
  case 3:return map()+maptop(b,true)+'<div class="sheet"><div class="handle"></div><div class="group-title">'+title('路點清單')+badge('3 個路點')+'</div>'+[1,2,3].map((x)=>'<div class="row"><span class="badge">'+x+'</span><span class="name">合成路點 '+String.fromCharCode(64+x)+'</span><span class="value">示例</span><span class="arr">⋯</span></div>').join('')+minor('草稿・尚未預覽')+'</div>'+nav(1);
  case 4:return wrap(header('收藏地點與路線','more')+chips(['地點 (3)','路線 (2)'],0)+search('測試地點')+(b?lab('2 / 3 筆'):'')+listPlace(b,'測試地點 A','12/22 14:30')+listPlace(b,'測試地點 B','—/— —:—')+minor(b?'當地時間・未知值保留空白':''));
