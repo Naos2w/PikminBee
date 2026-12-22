@@ -44,6 +44,11 @@ object NaosDesignSystem {
     fun palette(theme: NaosThemeFamily, dark: Boolean): NaosPalette =
         palettes[theme.ordinal][if (dark) 1 else 0]
 
+    /** Product-local text role; never edits the shared canonical palette tokens. */
+    fun secondaryReadable(theme: NaosThemeFamily, dark: Boolean): Color =
+        if (theme == NaosThemeFamily.MINERAL && !dark) Color(0xFF586B73)
+        else palette(theme, dark).muted
+
     private fun createPalette(theme: NaosThemeFamily, dark: Boolean): NaosPalette = when (theme) {
         NaosThemeFamily.SAGE -> if (dark)
             make(0x171D19,0x242E26,0xEDF3ED,0xA7B6A7,0xB1C5AE,0x18261B,0x38463B,0x324133,0x405645)

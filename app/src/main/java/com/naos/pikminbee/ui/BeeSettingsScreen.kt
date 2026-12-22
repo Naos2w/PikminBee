@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
@@ -94,7 +93,7 @@ fun BeeSettingsScreen(
 ) {
     val palette = NaosDesignSystem.palette(NaosThemeFamily.MINERAL, dark)
     val foreground = palette.ink
-    val muted = palette.muted
+    val muted = NaosDesignSystem.secondaryReadable(NaosThemeFamily.MINERAL, dark)
     val lan by LanStatus.display.collectAsState()
     var section by rememberSaveable { mutableStateOf<String?>(if (showWifiPanel) "wifi" else null) }
     LaunchedEffect(showWifiPanel) {
@@ -141,9 +140,7 @@ fun BeeSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (section == null) {
-                Surface(modifier = Modifier.fillMaxWidth(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                    color = palette.surface) {
+                BeeUiCard(palette) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("介面外觀", fontWeight = FontWeight.SemiBold, color = foreground)
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -164,9 +161,7 @@ fun BeeSettingsScreen(
                         }
                     }
                 }
-                Surface(modifier = Modifier.fillMaxWidth(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                    color = palette.surface) {
+                BeeUiCard(palette) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("預設速度", fontWeight = FontWeight.SemiBold, color = foreground)
                         androidx.compose.foundation.layout.FlowRow(
@@ -224,22 +219,10 @@ fun BeeSettingsScreen(
                         Text("下次啟動 App：${defaultSpeed.display}", color = muted, fontSize = 12.sp)
                     }
                 }
-                Surface(modifier = Modifier.fillMaxWidth(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                    color = palette.surface) {
+                BeeUiCard(palette) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .toggleable(value = overlayVisible, role = Role.Switch, onValueChange = { onOverlay() }),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("懸浮控制", modifier = Modifier.weight(1f), color = foreground)
-                            Switch(checked = overlayVisible, onCheckedChange = null)
-                        }
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .toggleable(value = overlayHoldHints, role = Role.Switch, onValueChange = onOverlayHoldHints),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("長按圖示提示", modifier = Modifier.weight(1f), color = foreground)
-                            Switch(checked = overlayHoldHints, onCheckedChange = null)
-                        }
+                        BeeToggleRow("懸浮控制", overlayVisible, palette, { onOverlay() })
+                        BeeToggleRow("長按圖示提示", overlayHoldHints, palette, onOverlayHoldHints)
                         if (statusMessage.contains("懸浮") || statusMessage.contains("授權")) {
                             Text(statusMessage, color = muted, fontSize = 12.sp)
                         }
@@ -254,18 +237,9 @@ fun BeeSettingsScreen(
                     Triple("health", NaosActionGlyph.STEPS, "Health Connect"),
                 )
                 rows.forEach { (id, glyph, value) ->
-                    Surface(modifier = Modifier.fillMaxWidth().clickable { section = id },
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = palette.surface) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 14.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            NaosActionIcon(glyph, foreground)
-                            Text(titles.getValue(id), color = foreground, fontSize = 15.sp,
-                                modifier = Modifier.weight(1f))
-                            if (value.isNotBlank()) Text(value, color = muted, fontSize = 11.sp,
-                                maxLines = 2)
-                            Text("›", color = muted, fontSize = 23.sp)
-                        }
+                    BeeUiCard(palette) {
+                        BeeNavigationRow(titles.getValue(id), glyph, value, palette, muted,
+                            onClick = { section = id })
                     }
                 }
                 SelectionContainer {
