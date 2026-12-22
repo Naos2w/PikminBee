@@ -5,9 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
@@ -15,7 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.naos.pikminbee.lan.LanStatus
 import androidx.compose.foundation.layout.Box
@@ -124,14 +121,12 @@ fun BeeSettingsScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (section != null) section = null else onBack() },
-                modifier = Modifier.size(48.dp).semantics { contentDescription = "返回" }) {
+            BeeIconButton(label = "返回", onClick = { if (section != null) section = null else onBack() }) {
                 Text("‹", fontSize = 27.sp, color = foreground)
             }
             Text(section?.let { titles[it] } ?: "設定", fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 color = foreground, modifier = Modifier.weight(1f))
-            IconButton(onClick = { helpOpen = true },
-                modifier = Modifier.size(48.dp).semantics { contentDescription = "設定說明" }) {
+            BeeIconButton(label = "設定說明", onClick = { helpOpen = true }) {
                 Text("?", fontSize = 21.sp, color = foreground)
             }
         }
@@ -363,6 +358,6 @@ fun BeeSettingsScreen(
             "health" -> "今日步數讀取、實際感測器計步、真實步數同步及懸浮統計可獨立管理。路線估算依 Health Connect 系統寫入權限，行走時自動分段同步（手動估算紀錄），健康資料不傳送至 Web。"
             else -> "點分類查看及修改相關設定；返回可回到設定首頁。"
         }) },
-        confirmButton = { TextButton(onClick = { helpOpen = false }) { Text("關閉") } },
+        confirmButton = { BeeTextAction("關閉", onClick = { helpOpen = false }) },
     )
 }

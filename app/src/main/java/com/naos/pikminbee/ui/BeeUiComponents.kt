@@ -6,16 +6,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,6 +100,49 @@ internal fun BeeToggleRow(
     ) {
         Text(title, modifier = Modifier.weight(1f), color = palette.ink)
         Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/** A consistently named 48dp icon target; Material retains its focus, ripple and disabled semantics. */
+@Composable
+internal fun BeeIconButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    state: String? = null,
+    outlined: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val target = modifier.size(BeeUiTokens.touchTarget).semantics {
+        contentDescription = label
+        state?.let { stateDescription = it }
+    }
+    if (outlined) {
+        OutlinedIconButton(onClick = onClick, modifier = target, enabled = enabled, content = content)
+    } else {
+        IconButton(onClick = onClick, modifier = target, enabled = enabled, content = content)
+    }
+}
+
+/** Explicit text remains available for confirmation, cancellation and destructive actions. */
+@Composable
+internal fun BeeTextAction(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = BeeUiTokens.touchTarget),
+        colors = if (destructive) ButtonDefaults.textButtonColors(
+            contentColor = MaterialTheme.colorScheme.error,
+        ) else ButtonDefaults.textButtonColors(),
+    ) {
+        Text(label)
     }
 }
 

@@ -12,7 +12,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.naos.pikminbee.data.AppPreferences
@@ -83,42 +86,44 @@ internal fun SavedLibraryManagementDialog(
                         singleLine = true,
                         enabled = !busy,
                     )
-                    TextButton(enabled = !busy, onClick = {
+                    BeeTextAction("清除分類", enabled = !busy, onClick = {
                         commit(SavedLibraryBatch.Change.SetCategory(null), "已清除 ${selected.size} 筆收藏的分類")
-                    }) { Text("清除分類") }
+                    })
                 }
             },
             confirmButton = {
-                TextButton(enabled = !busy && category.isNotBlank() && category.none(Char::isISOControl), onClick = {
-                    commit(SavedLibraryBatch.Change.SetCategory(category), "已設定 ${selected.size} 筆收藏的分類")
-                }) { Text("儲存") }
+                BeeTextAction(if (busy) "處理中…" else "儲存",
+                    enabled = !busy && category.isNotBlank() && category.none(Char::isISOControl), onClick = {
+                        commit(SavedLibraryBatch.Change.SetCategory(category), "已設定 ${selected.size} 筆收藏的分類")
+                    })
             },
-            dismissButton = { TextButton(enabled = !busy, onClick = { categoryOpen = false }) { Text("返回") } },
+            dismissButton = { BeeTextAction("返回", enabled = !busy, onClick = { categoryOpen = false }) },
         )
         deleteOpen -> AlertDialog(
             onDismissRequest = { if (!busy) deleteOpen = false },
             title = { Text("刪除 ${selected.size} 筆收藏？") },
             text = { Text("所選項目會從收藏清單移除。") },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = {
+                BeeTextAction(if (busy) "處理中…" else "確認刪除", enabled = !busy, destructive = true, onClick = {
                     commit(SavedLibraryBatch.Change.Delete, "已刪除 ${selected.size} 筆收藏")
-                }) { Text("確認刪除") }
+                })
             },
-            dismissButton = { TextButton(enabled = !busy, onClick = { deleteOpen = false }) { Text("返回") } },
+            dismissButton = { BeeTextAction("返回", enabled = !busy, onClick = { deleteOpen = false }) },
         )
         else -> AlertDialog(
             onDismissRequest = onClose,
             title = { Text("選取收藏（${selected.size}）") },
             text = {
                 Column {
-                    if (errorMessage.isNotBlank()) Text(errorMessage)
+                    if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     if (selected.size == SavedLibraryBatch.MAX_SELECTION) Text("已達單次選取上限")
                     LazyColumn(Modifier.heightIn(max = 330.dp)) {
                         items(items, key = { it.id }) { item ->
                             val checked = item.id in selected
                             val enabled = checked || selected.size < SavedLibraryBatch.MAX_SELECTION
                             Row(
-                                Modifier.fillMaxWidth()
+                                Modifier.fillMaxWidth().heightIn(min = BeeUiTokens.touchTarget)
                                     .toggleable(value = checked, enabled = enabled, role = Role.Checkbox,
                                         onValueChange = { selected = if (it) selected + item.id else selected - item.id })
                                     .padding(vertical = 8.dp),
@@ -136,14 +141,14 @@ internal fun SavedLibraryManagementDialog(
             },
             confirmButton = {
                 Row {
-                    TextButton(enabled = selected.isNotEmpty(), onClick = {
+                    BeeTextAction("分類", enabled = selected.isNotEmpty(), onClick = {
                         category = ""
                         categoryOpen = true
-                    }) { Text("分類") }
-                    TextButton(enabled = selected.isNotEmpty(), onClick = { deleteOpen = true }) { Text("刪除") }
+                    })
+                    BeeTextAction("刪除", enabled = selected.isNotEmpty(), destructive = true, onClick = { deleteOpen = true })
                 }
             },
-            dismissButton = { TextButton(onClick = onClose) { Text("關閉") } },
+            dismissButton = { BeeTextAction("關閉", onClick = onClose) },
         )
     }
 }

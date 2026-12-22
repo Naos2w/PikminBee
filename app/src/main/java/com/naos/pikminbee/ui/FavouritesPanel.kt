@@ -30,10 +30,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -165,10 +163,7 @@ internal fun FavouritesPanel(
                     Text(if (!showingRoutes && savingPlace) "…" else "+", fontSize = 25.sp, color = androidx.compose.material3.LocalContentColor.current)
                 }
                 Box {
-                    IconButton(onClick = { headerMenuOpen = true },
-                        modifier = Modifier.semantics {
-                            contentDescription = "收藏說明與更多操作"
-                        }) {
+                    BeeIconButton(label = "收藏說明與更多操作", onClick = { headerMenuOpen = true }) {
                         NaosActionIcon(NaosActionGlyph.MORE, foreground)
                     }
                     DropdownMenu(expanded = headerMenuOpen, onDismissRequest = { headerMenuOpen = false }) {
@@ -326,10 +321,7 @@ internal fun FavouritesPanel(
                                 Text(place.coordinate.label(), color = muted, fontSize = 12.sp,
                                     modifier = Modifier.weight(1f))
                                 Box {
-                                    IconButton(onClick = { menuId = place.id },
-                                        modifier = Modifier.semantics {
-                                            contentDescription = "${place.name} 的更多操作"
-                                        }) {
+                                    BeeIconButton(label = "${place.name} 的更多操作", onClick = { menuId = place.id }) {
                                         NaosActionIcon(NaosActionGlyph.MORE, muted)
                                     }
                                     DropdownMenu(expanded = menuId == place.id, onDismissRequest = { menuId = null }) {
@@ -363,7 +355,7 @@ internal fun FavouritesPanel(
         title = { Text("收藏操作說明") },
         text = { Text(if (showingRoutes) "載入會將收藏放入路線草稿，不會自動開始行走。舊巡花收藏也會以一般路線載入。點 ⋯ 可改名、匯出 GPX 或刪除收藏。"
             else "＋ 收藏目前的模擬位置。點卡片只會選取地圖；⋯ 可改名、複製座標、刪除或補齊資料。當地日期時間依收藏地點時區，每分鐘更新；未知時區顯示 —/— —:—。僅明確收藏或補齊時才查詢地標與時區。") },
-        confirmButton = { TextButton(onClick = { helpOpen = false }) { Text("關閉") } },
+        confirmButton = { BeeTextAction("關閉", onClick = { helpOpen = false }) },
     )
     renaming?.let { place ->
         AlertDialog(
@@ -377,16 +369,17 @@ internal fun FavouritesPanel(
                 )
             },
             confirmButton = {
-                TextButton(
+                BeeTextAction(
+                    label = "儲存",
                     enabled = newName.trim().isNotEmpty(),
                     onClick = {
                         onRenamePlace(place, newName.trim())
                         renaming = null
                     },
-                ) { Text("儲存") }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { renaming = null }) { Text("取消") }
+                BeeTextAction("取消", onClick = { renaming = null })
             },
         )
     }
@@ -396,12 +389,10 @@ internal fun FavouritesPanel(
             title = { Text("刪除收藏地點？") },
             text = { Text("將移除「${place.name}」，不會變更 GPS 或正在行走的路線。") },
             confirmButton = {
-                TextButton(onClick = { onDeletePlace(place); deleting = null }) {
-                    Text("確認刪除")
-                }
+                BeeTextAction("確認刪除", destructive = true, onClick = { onDeletePlace(place); deleting = null })
             },
             dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text("取消") }
+                BeeTextAction("取消", onClick = { deleting = null })
             },
         )
     }
@@ -472,7 +463,8 @@ private fun FavouriteSortButton(
     }
     Box {
         if (showLabel) {
-            OutlinedButton(onClick = { menuOpen = true }, modifier = buttonModifier) {
+            OutlinedButton(onClick = { menuOpen = true },
+                modifier = buttonModifier.heightIn(min = BeeUiTokens.touchTarget)) {
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     NaosActionIcon(NaosActionGlyph.SORT, foreground)
@@ -480,7 +472,8 @@ private fun FavouriteSortButton(
                 }
             }
         } else {
-            OutlinedIconButton(onClick = { menuOpen = true }, modifier = buttonModifier.size(48.dp)) {
+            BeeIconButton(label = "排序", onClick = { menuOpen = true },
+                state = options.firstOrNull { it.second }?.first, outlined = true) {
                 NaosActionIcon(NaosActionGlyph.SORT, foreground)
             }
         }
