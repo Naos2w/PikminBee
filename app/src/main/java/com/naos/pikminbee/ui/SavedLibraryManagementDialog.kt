@@ -8,11 +8,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,9 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.naos.pikminbee.data.AppPreferences
@@ -74,9 +69,9 @@ internal fun SavedLibraryManagementDialog(
     }
 
     when {
-        categoryOpen -> AlertDialog(
+        categoryOpen -> BeeDialog(
             onDismissRequest = { if (!busy) categoryOpen = false },
-            title = { Text("設定 ${selected.size} 筆收藏的分類") },
+            title = "設定 ${selected.size} 筆收藏的分類",
             text = {
                 Column {
                     OutlinedTextField(
@@ -99,9 +94,9 @@ internal fun SavedLibraryManagementDialog(
             },
             dismissButton = { BeeTextAction("返回", enabled = !busy, onClick = { categoryOpen = false }) },
         )
-        deleteOpen -> AlertDialog(
+        deleteOpen -> BeeDialog(
             onDismissRequest = { if (!busy) deleteOpen = false },
-            title = { Text("刪除 ${selected.size} 筆收藏？") },
+            title = "刪除 ${selected.size} 筆收藏？",
             text = { Text("所選項目會從收藏清單移除。") },
             confirmButton = {
                 BeeTextAction(if (busy) "處理中…" else "確認刪除", enabled = !busy, destructive = true, onClick = {
@@ -110,13 +105,13 @@ internal fun SavedLibraryManagementDialog(
             },
             dismissButton = { BeeTextAction("返回", enabled = !busy, onClick = { deleteOpen = false }) },
         )
-        else -> AlertDialog(
+        else -> BeeDialog(
             onDismissRequest = onClose,
-            title = { Text("選取收藏（${selected.size}）") },
+            title = "選取收藏（${selected.size}）",
             text = {
                 Column {
-                    if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    if (errorMessage.isNotBlank()) BeeStatusNotice(BeeNotice(errorMessage, BeeNoticeKind.ERROR))
+                    if (items.isEmpty()) BeeEmptyState("尚無可管理的收藏", androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
                     if (selected.size == SavedLibraryBatch.MAX_SELECTION) Text("已達單次選取上限")
                     LazyColumn(Modifier.heightIn(max = 330.dp)) {
                         items(items, key = { it.id }) { item ->

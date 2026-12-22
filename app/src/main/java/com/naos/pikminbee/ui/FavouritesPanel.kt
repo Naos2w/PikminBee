@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -106,7 +105,7 @@ internal fun FavouritesPanel(
     var helpOpen by remember { mutableStateOf(false) }
     var headerMenuOpen by remember { mutableStateOf(false) }
     var manageOpen by remember { mutableStateOf(false) }
-    var managementMessage by remember { mutableStateOf("") }
+    var managementMessage by remember { mutableStateOf<BeeNotice?>(null) }
     var placeCategory by remember { mutableStateOf<String?>(null) }
     var routeCategory by remember { mutableStateOf<String?>(null) }
     val placeCategories = remember(places) { places.mapNotNull(SavedPlace::category).distinct().sorted() }
@@ -191,10 +190,8 @@ internal fun FavouritesPanel(
                     }
                 }
             }
-            if (documentActions.busy || managementMessage.isNotBlank()) {
-                Text(if (documentActions.busy) "正在處理收藏備份…" else managementMessage,
-                    color = foreground, fontSize = 12.sp,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            beeVisibleNotice(documentActions.busy, "正在處理收藏備份…", managementMessage)?.let {
+                BeeStatusNotice(it, color = foreground)
             }
             if (!showingRoutes && (backfillBusy || backfillMessage.isNotBlank())) {
                 Text(if (backfillBusy) "正在補齊收藏資料…" else backfillMessage, color = muted, fontSize = 12.sp)
@@ -264,7 +261,7 @@ internal fun FavouritesPanel(
         val library = if (showingRoutes) SavedLibraryBatch.Library.ROUTES else SavedLibraryBatch.Library.PLACES
         val items = if (showingRoutes) displayedRoutes.map { SavedLibraryManagementItem(it.id, it.name, it.category) }
             else display.map { SavedLibraryManagementItem(it.id.toString(), it.name, it.category) }
-        SavedLibraryManagementDialog(prefs, library, items, { managementMessage = it }, { manageOpen = false })
+        SavedLibraryManagementDialog(prefs, library, items, { managementMessage = BeeNotice(it) }, { manageOpen = false })
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val portraitHeight = 0.76f
@@ -282,8 +279,9 @@ internal fun FavouritesPanel(
                     item(key = "routes") { routeContent(displayedRoutes, search.isNotBlank() || selectedRouteCategory != null) }
                 } else {
                     if (display.isEmpty()) item(key = "places-empty") {
-                        Text(if (search.isNotBlank() || selectedPlaceCategory != null) "沒有符合搜尋條件的地點" else "尚無收藏地點",
-                            color = muted, fontSize = 13.sp)
+                        val filtered = search.isNotBlank() || selectedPlaceCategory != null
+                        BeeEmptyState(beeCollectionEmptyLabel(filtered, routes = false), muted,
+                            description = if (filtered) "可調整搜尋文字或分類。" else null)
                     }
                     items(groupedDisplay, key = { "place-${it.id}" }) { place ->
                         countryHeadings[place.id]?.let { country ->
@@ -350,17 +348,17 @@ internal fun FavouritesPanel(
             }
         }
     }
-    if (helpOpen) AlertDialog(
+    if (helpOpen) BeeDialog(
         onDismissRequest = { helpOpen = false },
-        title = { Text("收藏操作說明") },
+        title = "收藏操作說明",
         text = { Text(if (showingRoutes) "載入會將收藏放入路線草稿，不會自動開始行走。舊巡花收藏也會以一般路線載入。點 ⋯ 可改名、匯出 GPX 或刪除收藏。"
             else "＋ 收藏目前的模擬位置。點卡片只會選取地圖；⋯ 可改名、複製座標、刪除或補齊資料。當地日期時間依收藏地點時區，每分鐘更新；未知時區顯示 —/— —:—。僅明確收藏或補齊時才查詢地標與時區。") },
         confirmButton = { BeeTextAction("關閉", onClick = { helpOpen = false }) },
     )
     renaming?.let { place ->
-        AlertDialog(
+        BeeDialog(
             onDismissRequest = { renaming = null },
-            title = { Text("修改收藏地名") },
+            title = "修改收藏地名",
             text = {
                 OutlinedTextField(
                     value = newName, onValueChange = { newName = it.take(80) },
@@ -384,9 +382,9 @@ internal fun FavouritesPanel(
         )
     }
     deleting?.let { place ->
-        AlertDialog(
+        BeeDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("刪除收藏地點？") },
+            title = "刪除收藏地點？",
             text = { Text("將移除「${place.name}」，不會變更 GPS 或正在行走的路線。") },
             confirmButton = {
                 BeeTextAction("確認刪除", destructive = true, onClick = { onDeletePlace(place); deleting = null })

@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
@@ -345,9 +344,9 @@ fun BeeSettingsScreen(
             }
         }
     }
-    if (helpOpen) AlertDialog(
+    if (helpOpen) BeeDialog(
         onDismissRequest = { helpOpen = false },
-        title = { Text("設定說明") },
+        title = "設定說明",
         text = { Text(when (section) {
             "map" -> "選擇地圖與介面主題，設定保存在手機。"
             "route" -> "步幅用來估算下一次虛擬行走的步數。"

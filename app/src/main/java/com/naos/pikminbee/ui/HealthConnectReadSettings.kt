@@ -253,7 +253,11 @@ fun HealthConnectReadSettings(palette: NaosPalette) {
                 is HealthConnectRealSteps.Result.Available -> "已更新 · 頁面開啟時自動刷新"
                 null -> if (loading) "讀取中…" else if (readAllowed) "準備更新" else "授權後可查詢 HC 彙總"
             }
-            Text(note, color = muted, fontSize = 12.sp)
+            BeeStatusNotice(BeeNotice(note, when {
+                loading && result == null -> BeeNoticeKind.LOADING
+                result == HealthConnectRealSteps.Result.ReadFailed -> BeeNoticeKind.ERROR
+                else -> BeeNoticeKind.INFO
+            }), color = muted)
             if (!readAllowed && providerAvailable) TextButton(
                 onClick = { requestHealthPermission(HealthConnectRealSteps.READ_STEPS) }) { Text("授權讀取") }
         }

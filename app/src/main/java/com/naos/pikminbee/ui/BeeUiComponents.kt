@@ -2,6 +2,7 @@ package com.naos.pikminbee.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -10,7 +11,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
@@ -21,7 +24,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -150,4 +156,66 @@ internal fun BeeTextAction(
 internal fun BeeSectionLabel(title: String, secondary: androidx.compose.ui.graphics.Color) {
     Text(title, fontSize = BeeUiTokens.secondarySize, fontWeight = FontWeight.SemiBold,
         color = secondary, modifier = Modifier.padding(horizontal = 4.dp))
+}
+
+internal enum class BeeNoticeKind { INFO, ERROR, LOADING }
+
+internal data class BeeNotice(val message: String, val kind: BeeNoticeKind = BeeNoticeKind.INFO)
+
+/** Busy state takes precedence over a previous result; blank messages do not create UI. */
+internal fun beeVisibleNotice(busy: Boolean, busyMessage: String, result: BeeNotice?): BeeNotice? =
+    if (busy) BeeNotice(busyMessage, BeeNoticeKind.LOADING)
+    else result?.takeIf { it.message.isNotBlank() }
+
+/** Common inline feedback. No second request, timer or state owner is created here. */
+@Composable
+internal fun BeeStatusNotice(notice: BeeNotice, modifier: Modifier = Modifier,
+                             color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    val tint = if (notice.kind == BeeNoticeKind.ERROR) MaterialTheme.colorScheme.error else color
+    Row(
+        modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (notice.kind == BeeNoticeKind.LOADING) {
+            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = tint, strokeWidth = 2.dp)
+        }
+        Text(notice.message, color = tint, fontSize = 13.sp, modifier = Modifier.weight(1f))
+    }
+}
+
+internal fun beeCollectionEmptyLabel(filtered: Boolean, routes: Boolean): String = when {
+    filtered && routes -> "沒有符合搜尋條件的路線"
+    filtered -> "沒有符合搜尋條件的地點"
+    routes -> "尚未收藏任何路線。"
+    else -> "尚無收藏地點"
+}
+
+@Composable
+internal fun BeeEmptyState(title: String, color: Color, description: String? = null) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(title, color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        description?.let { Text(it, color = color, fontSize = BeeUiTokens.secondarySize) }
+    }
+}
+
+/** Standard Material dialog, retaining the caller's dismissal and action policies. */
+@Composable
+internal fun BeeDialog(
+    title: String,
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text(title) },
+        text = text,
+        confirmButton = confirmButton,
+        dismissButton = dismissButton,
+    )
 }
