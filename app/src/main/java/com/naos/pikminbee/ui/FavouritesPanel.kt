@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,14 +116,14 @@ internal fun FavouritesPanel(
     val selectedPlaceCategory = placeCategory?.takeIf(placeCategories::contains)
     val selectedRouteCategory = routeCategory?.takeIf(routeCategories::contains)
     val documentActions = savedLibraryDocumentActions(prefs) { managementMessage = it }
-    var clockSnapshot by remember {
+    val clockSnapshot = remember {
         mutableStateOf(SavedPlaceTimePolicy.ClockSnapshot(System.currentTimeMillis()))
     }
     LaunchedEffect(Unit) {
         while (true) {
             // Align updates to the actual minute boundary rather than opening time.
             delay(60_000L - System.currentTimeMillis() % 60_000L)
-            clockSnapshot = SavedPlaceTimePolicy.ClockSnapshot(System.currentTimeMillis())
+            clockSnapshot.value = SavedPlaceTimePolicy.ClockSnapshot(System.currentTimeMillis())
         }
     }
     val orderedPlaces = remember(places, placeSort) {
@@ -146,11 +147,13 @@ internal fun FavouritesPanel(
             group.first().id to country
         }
     }
-    val displayedRoutes = remember(routes, search, routeSort, selectedRouteCategory) {
-        SavedRouteListPolicy.display(routes, search, routeSort)
-            .filter { selectedRouteCategory == null || it.category == selectedRouteCategory }
+    val orderedRoutes = remember(routes, routeSort) {
+        SavedRouteListPolicy.ordered(routes, routeSort)
     }
-    val hasIncomplete = places.any(SavedPlaceMetadataPolicy::incomplete)
+    val displayedRoutes = remember(orderedRoutes, search, selectedRouteCategory) {
+        SavedRouteListPolicy.matching(orderedRoutes, search, selectedRouteCategory)
+    }
+    val hasIncomplete = remember(places) { places.any(SavedPlaceMetadataPolicy::incomplete) }
     val controls: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -290,13 +293,6 @@ internal fun FavouritesPanel(
                                 }.getOrNull()
                             }
                         }
-                        // Read the minute state here, not at the panel root. Other
-                        // card edits/recompositions can reuse the remembered clock.
-                        val clock = clockSnapshot
-                        val local = remember(clock, place.timeZoneId, place.countryCode) {
-                            clock.localClock(place.timeZoneId, place.countryCode)
-                        }
-                        val dateTime = local ?: "—/— —:—"
                         Column(
                             Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
@@ -314,13 +310,7 @@ internal fun FavouritesPanel(
                                 Text(place.name, color = foreground, fontWeight = FontWeight.SemiBold,
                                     fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f).semantics { contentDescription = place.name })
-                                Row(verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    NaosActionIcon(NaosActionGlyph.CLOCK, muted, Modifier.size(14.dp))
-                                    Text(dateTime, color = foreground, fontSize = 12.sp,
-                                        modifier = Modifier.semantics { contentDescription =
-                                            if (local == null) "當地日期時間未知" else "當地日期時間 $dateTime" })
-                                }
+                                FavouritePlaceClock(clockSnapshot, place.timeZoneId, place.countryCode, foreground, muted)
                             }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(place.coordinate.label(), color = muted, fontSize = 12.sp,
@@ -404,6 +394,29 @@ internal fun FavouritesPanel(
                 TextButton(onClick = { deleting = null }) { Text("取消") }
             },
         )
+    }
+}
+
+/** Only the clock subtree observes the minute tick; the surrounding card does not. */
+@Composable
+private fun FavouritePlaceClock(
+    snapshot: State<SavedPlaceTimePolicy.ClockSnapshot>,
+    timeZoneId: String?,
+    countryCode: String?,
+    foreground: Color,
+    muted: Color,
+) {
+    val clock = snapshot.value
+    val local = remember(clock, timeZoneId, countryCode) {
+        clock.localClock(timeZoneId, countryCode)
+    }
+    val dateTime = local ?: "—/— —:—"
+    Row(verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        NaosActionIcon(NaosActionGlyph.CLOCK, muted, Modifier.size(14.dp))
+        Text(dateTime, color = foreground, fontSize = 12.sp,
+            modifier = Modifier.semantics { contentDescription =
+                if (local == null) "當地日期時間未知" else "當地日期時間 $dateTime" })
     }
 }
 

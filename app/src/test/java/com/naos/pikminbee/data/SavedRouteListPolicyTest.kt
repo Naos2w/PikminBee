@@ -49,6 +49,38 @@ class SavedRouteListPolicyTest {
         check(b.origin == point && b.loop && c.mode == WalkMode.FLOWERS)
     }
 
+    @Test fun preorderedFilteringMatchesPreviousUiForAllSortQueryAndCategoryCombinations() {
+        val samples = routes.mapIndexed { index, route ->
+            route.copy(category = listOf("A", "B", "A", null)[index])
+        } + b.copy(id = "later", category = "B", createdAtMillis = 40L) +
+            b.copy(id = b.id, category = "A")
+        val queries = listOf("", "  ", "alpha", " ALpHa ", "Beta", "公園", "missing")
+        val categories = listOf(null, "A", "B", "unknown")
+        for (sort in SavedRouteListPolicy.Sort.values()) {
+            val ordered = SavedRouteListPolicy.ordered(samples, sort)
+            for (query in queries) for (category in categories) {
+                // Independent reference to the previous filter-then-stable-sort-then-category pipeline.
+                val needle = query.trim()
+                val filtered = samples.filter { needle.isEmpty() || it.name.contains(needle, ignoreCase = true) }
+                val previous = when (sort) {
+                    SavedRouteListPolicy.Sort.EXISTING -> filtered.toList()
+                    SavedRouteListPolicy.Sort.NEWEST -> filtered.sortedByDescending { it.createdAtMillis }
+                    SavedRouteListPolicy.Sort.OLDEST -> filtered.sortedBy { it.createdAtMillis }
+                    SavedRouteListPolicy.Sort.NAME -> filtered.sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+                }.filter { category == null || it.category == category }
+                val actual = SavedRouteListPolicy.matching(ordered, query, category)
+                check(actual == previous) { "Mismatch: $sort, $query, $category" }
+                check(actual.zip(previous).all { (left, right) -> left === right })
+            }
+        }
+    }
+
+    @Test fun blankUncategorizedSearchReusesPreorderedList() {
+        val ordered = SavedRouteListPolicy.ordered(routes, SavedRouteListPolicy.Sort.NAME)
+        check(SavedRouteListPolicy.matching(ordered, "  ") === ordered)
+        check(ordered == listOf(b, c, a, d))
+    }
+
     @Test fun emptyInputRemainsEmptyForEverySort() {
         for (sort in SavedRouteListPolicy.Sort.values()) {
             check(SavedRouteListPolicy.display(emptyList(), "alpha", sort).isEmpty())
