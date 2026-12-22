@@ -506,7 +506,8 @@ fun MapFirstShell(
         if (!routeExpanded && !shortRouteLayout) Column(
             modifier = Modifier.align(Alignment.BottomEnd)
                 .padding(end = 16.dp,
-                    bottom = if (showQuick && walkCardHeight > 0) with(density) { walkCardHeight.toDp() } + 4.dp else 132.dp),
+                    bottom = if (showQuick && walkCardHeight > 0) with(density) { walkCardHeight.toDp() } + 4.dp
+                    else maxOf(132.dp, with(density) { dockHeight.toDp() } + 4.dp)),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.End,
         ) {

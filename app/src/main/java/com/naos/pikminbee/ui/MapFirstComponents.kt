@@ -47,6 +47,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
@@ -380,6 +382,14 @@ fun CoordinateTopBar(
     val lifecycleOwner = LocalLifecycleOwner.current
     val validDestination = remember(value) { com.naos.pikminbee.domain.Coordinate.parseCombined(value) != null }
     val showingEditor = editor.showField(teleportEnabled, editingBlocked)
+    // Keep the visible placeholder readable on narrow screens at increased font sizes.
+    val narrowToolbar = LocalConfiguration.current.screenWidthDp <= 400
+    val fontScale = LocalDensity.current.fontScale
+    val coordinatePlaceholder = when {
+        narrowToolbar && fontScale >= 1.8f -> "座標"
+        narrowToolbar && fontScale >= 1.3f -> "輸入座標"
+        else -> "輸入緯度、經度"
+    }
 
     fun dismissEditor() {
         editor = editor.dismiss()
@@ -436,7 +446,8 @@ fun CoordinateTopBar(
                         decorationBox = { inner ->
                             Box {
                                 if (value.isEmpty()) {
-                                    Text("輸入緯度、經度", color = palette.muted, fontSize = 14.sp)
+                                    Text(coordinatePlaceholder, color = palette.muted, fontSize = 14.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 inner()
                             }
@@ -458,7 +469,7 @@ fun CoordinateTopBar(
                     Text(
                         text = if (teleportEnabled) (com.naos.pikminbee.domain.Coordinate.parseCombined(value)?.let {
                             "%.4f, %.4f".format(java.util.Locale.US, it.latitude, it.longitude)
-                        } ?: value.ifEmpty { "輸入緯度、經度" }) else routeHint,
+                        } ?: value.ifEmpty { coordinatePlaceholder }) else routeHint,
                         color = if (value.isEmpty()) palette.muted else palette.ink,
                         fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
