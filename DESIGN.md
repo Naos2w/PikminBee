@@ -54,7 +54,7 @@ Proposed 4dp spacing scale: 4, 8, 12, 16, 20, 24, 32. Standard page/sheet inset 
 | Element | Behavior / appearance |
 |---|---|
 | Floating bottom nav | Existing three entries, icon + label, stable order, selected accent fill + explicit semantics; no redundant mode label if already clearly shown. |
-| Top map controls | Keep editing and confirmation distinct; inactive controls show reason; selected/actual/test data must be clearly labeled according to source. |
+| Top map controls | Owner approved (2026-12-22): retain direct coordinate editing in the existing top input row; no additional sheet, dialog, secondary input page or new interaction step. Use an inline field-specific error near the same field; keep editing and confirmation distinct; inactive controls show reason; selected/actual/test data must be clearly labeled according to source. |
 | Sheet | Distinct handle, title + context action; closing, collapsing and back are not the same as stopping a session or deleting a draft. Content scrolls; header or required controls stay reachable. |
 | Settings row | Leading semantic icon, title, optional state/value, trailing chevron only for navigation; switches for immediate toggle. Group related rows with separators, not one heavy card per row. |
 | Segmented selection | selected + unselected states, accessible labels, equal visual weight when possible; wrap rather than clip. |
