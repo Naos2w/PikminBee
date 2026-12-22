@@ -67,6 +67,9 @@ object SavedPlaceTimePolicy {
     /** The same packaged PNG is used by Android and the LAN browser. */
     fun flagAssetPath(countryCode: String?): String? {
         val code = countryCode?.trim()?.lowercase(Locale.ROOT)
-        return code?.takeIf { it.matches(Regex("[a-z]{2}")) }?.let { "lan/flags/$it.png" }
+        // Exact equivalent of [a-z]{2} after the existing normalization,
+        // without compiling a regular expression on each cache lookup.
+        return code?.takeIf { it.length == 2 && it[0] in 'a'..'z' && it[1] in 'a'..'z' }
+            ?.let { "lan/flags/$it.png" }
     }
 }

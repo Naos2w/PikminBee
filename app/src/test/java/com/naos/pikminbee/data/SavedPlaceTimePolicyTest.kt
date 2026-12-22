@@ -141,6 +141,24 @@ class SavedPlaceTimePolicyTest {
         assertEquals(130, calls)
     }
 
+    @Test fun flagPathValidationMatchesPreviousRegexForAllAsciiPairsAndUnicodeEdges() {
+        val previous = Regex("[a-z]{2}")
+        fun verify(input: String?) {
+            val normalized = input?.trim()?.lowercase(java.util.Locale.ROOT)
+            val expected = normalized?.takeIf(previous::matches)?.let { "lan/flags/$it.png" }
+            assertEquals("Input: $input", expected, SavedPlaceTimePolicy.flagAssetPath(input))
+        }
+        // All ASCII pairs, including control characters, punctuation, letters and digits.
+        for (first in 0..127) for (second in 0..127) {
+            verify("${first.toChar()}${second.toChar()}")
+        }
+        for (first in 'A'..'Z') for (second in 'A'..'Z') {
+            verify(" $first$second ")
+        }
+        listOf(null, "", " ", "TWN", "../tw", "/jp.png", "東京", "ß", "İA", "KR",
+            "ＡＢ", "a\u0301", "a\n", "🇹🇼").forEach(::verify)
+    }
+
     @Test fun flagPathsAreLocalAndStrictlyBounded() {
         assertEquals("lan/flags/jp.png", SavedPlaceTimePolicy.flagAssetPath("jp"))
         assertEquals("lan/flags/tw.png", SavedPlaceTimePolicy.flagAssetPath("TW"))
