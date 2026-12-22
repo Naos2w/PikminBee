@@ -39,6 +39,29 @@ export function destinationTime(zone, date = new Date(), countryCode = null) {
   }
   return "—/— —:—";
 }
+/** One render/refresh shares one instant and a bounded set of formatted values.
+ * Never retain formatted time across batches, so date changes and DST stay live. */
+export function createDestinationTimeBatch(date = new Date()) {
+  const instant = new Date(date.getTime());
+  const values = new Map();
+  return (zone, countryCode) => {
+    const id = typeof zone === "string" ? zone : "";
+    const country = typeof countryCode === "string" ? countryCode.trim().toUpperCase() : "";
+    const key = JSON.stringify([id,country]);
+    if (values.has(key)) return values.get(key);
+    const value = destinationTime(id,instant,country);
+    if (values.size < 128) values.set(key,value);
+    return value;
+  };
+}
+/** Refresh a whole visible list without formatting identical zone/country pairs repeatedly. */
+export function refreshDestinationClocks(clocks, date) {
+  const format = createDestinationTimeBatch(date);
+  for (const clock of clocks) {
+    const next = format(clock.dataset.timeZone || "",clock.dataset.countryCode || "");
+    if (clock.textContent !== next) clock.textContent = next;
+  }
+}
 /** Avoid replacing the text node on polls within the same displayed minute. */
 export function refreshDestinationClock(clock, date) {
   const next = destinationTime(clock.dataset.timeZone || "", date, clock.dataset.countryCode || "");
@@ -111,6 +134,15 @@ export function routeLegGeometry(state, mode, online = true) {
   const points = items => Array.isArray(items) && items.length >= 2 &&
     items.every(p => Number.isFinite(p?.lat) && Number.isFinite(p?.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180) ? items : [];
   return {completed:points(state.completedGeometry),active:points(state.activeLegGeometry)};
+}
+
+/** Independently update the two display-only leg sources. A null previous
+ * snapshot (including after style reload) forces both sources to be created. */
+export function renderChangedRouteLegs(previous, next, render) {
+  if (!previous || !samePointSequence(previous.completed,next.completed))
+    render("completed",next.completed);
+  if (!previous || !samePointSequence(previous.active,next.active))
+    render("active",next.active);
 }
 
 /** Warn before expiry. Never creates or extends a session. */

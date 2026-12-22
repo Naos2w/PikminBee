@@ -25,6 +25,41 @@ class NaosDesignSystemTest {
         assertEquals(0xFFEDF3EDL, dark.ink.value.toLong() ushr 32)
     }
 
+    @Test fun immutablePalettesReuseAllTwelveInstancesWithoutChangingTokens() {
+        // Capture the prior approved palette definition, light then dark per family.
+        val expected = listOf(
+            "F4F6F1 FFFFFF 26332A 738073 5E735F FFFFFF DFE6DA E8EDE5 CFDCCC",
+            "171D19 242E26 EDF3ED A7B6A7 B1C5AE 18261B 38463B 324133 405645",
+            "F7F5F2 FFFFFF 2B2926 857B75 965E4F FFFFFF EAE5DF F2EAE4 DFC9BC",
+            "211D1B 302824 F6F0EC B8A69D D9A594 321B16 4A3B35 46312B 72554B",
+            "F3F5F4 FFFFFF 252F30 788486 536A6C FFFFFF DCE2E2 E7ECEB CFD8D7",
+            "161B1D 242C2E EDF2F1 A7B5B5 B6CAC7 1A2A29 3D4B4C 324141 4A5E5D",
+            "F6F4EE FFFEFB 332F27 898274 806B4D FFFFFF E7E1D5 F0EBDD D8CBB4",
+            "201E1A 302D26 F8F3E9 B9AF9D D9C4A2 302715 4B4538 40392D 736148",
+            "F1F5F6 FFFFFF 243338 778990 4D737E FFFFFF DBE4E7 E5EDF0 C3D4D8",
+            "161D21 253238 EEF4F5 A7BAC0 B3CCD4 1B3037 3C5057 32464E 4C6872",
+            "F7F4F6 FFFFFF 342E34 8C7F8A 81697B FFFFFF E7DFE5 EFE8ED DACAD5",
+            "211D22 322A31 F5F0F4 B9AAB7 D1B8CB 322135 4C3F49 443441 735F70",
+        )
+        val variants = NaosThemeFamily.entries.flatMap { theme ->
+            listOf(false, true).map { dark -> theme to dark }
+        }
+        val initial = variants.map { (theme, dark) -> NaosDesignSystem.palette(theme, dark) }
+        assertEquals(12, initial.toSet().size)
+        initial.forEachIndexed { index, p ->
+            val colors = listOf(p.bg, p.surface, p.ink, p.muted, p.accent, p.onAccent, p.stroke, p.soft, p.tone)
+            val tokenValues = colors.map { it.value.toLong() ushr 32 }
+            val previousTokens = expected[index].split(' ').map { 0xFF000000L or it.toLong(16) }
+            assertEquals(previousTokens, tokenValues)
+        }
+        repeat(1000) {
+            variants.forEachIndexed { index, (theme, dark) ->
+                org.junit.Assert.assertSame(initial[index], NaosDesignSystem.palette(theme, dark))
+                org.junit.Assert.assertSame(initial[index], NaosVisualState(family = theme, dark = dark).palette)
+            }
+        }
+    }
+
     @Test fun materialDefaultsAndMotionMatchApprovedKit() {
         val visual = NaosVisualState()
         assertEquals(NaosThemeFamily.SAGE, visual.family)

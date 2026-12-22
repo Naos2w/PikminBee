@@ -34,7 +34,17 @@ object NaosDesignSystem {
     const val GLASS_REFRACTION_PX = 14f
     const val GLASS_TINT = 0.13f
 
-    fun palette(theme: NaosThemeFamily, dark: Boolean): NaosPalette = when (theme) {
+    // All tokens are immutable and finite: retain exactly one palette per theme/mode.
+    // Recomposition and ordinary drawing may reuse these without allocating new palettes.
+    private val palettes = Array(NaosThemeFamily.entries.size) { index ->
+        val theme = NaosThemeFamily.entries[index]
+        arrayOf(createPalette(theme, false), createPalette(theme, true))
+    }
+
+    fun palette(theme: NaosThemeFamily, dark: Boolean): NaosPalette =
+        palettes[theme.ordinal][if (dark) 1 else 0]
+
+    private fun createPalette(theme: NaosThemeFamily, dark: Boolean): NaosPalette = when (theme) {
         NaosThemeFamily.SAGE -> if (dark)
             make(0x171D19,0x242E26,0xEDF3ED,0xA7B6A7,0xB1C5AE,0x18261B,0x38463B,0x324133,0x405645)
         else make(0xF4F6F1,0xFFFFFF,0x26332A,0x738073,0x5E735F,0xFFFFFF,0xDFE6DA,0xE8EDE5,0xCFDCCC)

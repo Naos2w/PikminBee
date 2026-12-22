@@ -86,6 +86,79 @@ class SavedPlaceTimePolicyTest {
         }
     }
 
+    @Test fun visibleClockSnapshotSharesFormattingAndKeepsIdenticalResults() {
+        val zones = listOf("Asia/Taipei", "Asia/Tokyo", "America/New_York", "Europe/London", "UTC")
+        var calls = 0
+        for (minute in 0 until 30) {
+            val instant = winter + minute * 60_000L
+            val snapshot = SavedPlaceTimePolicy.ClockSnapshot(instant) { zone, time, country ->
+                calls++
+                SavedPlaceTimePolicy.localClock(zone, time, country)
+            }
+            repeat(500) { i ->
+                val zone = zones[i % zones.size]
+                assertEquals(SavedPlaceTimePolicy.localClock(zone, instant), snapshot.localClock(zone, null))
+            }
+        }
+        // Prior per-row calculation: 500 * 30 = 15,000 calls.
+        assertEquals(150, calls)
+    }
+
+    @Test fun snapshotCachesUnknownAndSeparatesFallbackCountriesAndNewMinutes() {
+        var calls = 0
+        val first = Instant.parse("2026-12-31T15:59:00Z").toEpochMilli()
+        fun at(instant: Long) = SavedPlaceTimePolicy.ClockSnapshot(instant) { zone, time, country ->
+            calls++
+            SavedPlaceTimePolicy.localClock(zone, time, country)
+        }
+        val snapshot = at(first)
+        repeat(5) {
+            assertEquals("2026/12/31 23:59", snapshot.localClock("invalid/City", "tw"))
+            assertEquals("2026/12/31 23:59", snapshot.localClock("invalid/City", " TW "))
+            assertEquals("2027/01/01 00:59", snapshot.localClock("invalid/City", "JP"))
+            assertNull(snapshot.localClock("invalid/City", "US"))
+        }
+        assertEquals(3, calls)
+        val next = at(first + 60_000L)
+        assertEquals("2027/01/01 00:00", next.localClock("invalid/City", "TW"))
+        assertEquals(4, calls)
+        val beforeDst = Instant.parse("2026-11-01T05:59:00Z").toEpochMilli()
+        assertEquals("11/01 01:59", at(beforeDst).localClock("America/New_York", null))
+        assertEquals("11/01 01:00", at(beforeDst + 60_000L).localClock("America/New_York", null))
+    }
+
+    @Test fun snapshotCacheIsBoundedEvenWithInvalidImportedZones() {
+        var calls = 0
+        val snapshot = SavedPlaceTimePolicy.ClockSnapshot(winter) { zone, time, country ->
+            calls++
+            SavedPlaceTimePolicy.localClock(zone, time, country)
+        }
+        repeat(129) { assertNull(snapshot.localClock("invalid/Zone$it", null)) }
+        assertEquals(129, calls)
+        repeat(128) { assertNull(snapshot.localClock("invalid/Zone$it", null)) }
+        assertEquals(129, calls)
+        assertNull(snapshot.localClock("invalid/Zone128", null))
+        assertEquals(130, calls)
+    }
+
+    @Test fun flagPathValidationMatchesPreviousRegexForAllAsciiPairsAndUnicodeEdges() {
+        val previous = Regex("[a-z]{2}")
+        fun verify(input: String?) {
+            val normalized = input?.trim()?.lowercase(java.util.Locale.ROOT)
+            val expected = normalized?.takeIf(previous::matches)?.let { "lan/flags/$it.png" }
+            assertEquals("Input: $input", expected, SavedPlaceTimePolicy.flagAssetPath(input))
+        }
+        // All ASCII pairs, including control characters, punctuation, letters and digits.
+        for (first in 0..127) for (second in 0..127) {
+            verify("${first.toChar()}${second.toChar()}")
+        }
+        for (first in 'A'..'Z') for (second in 'A'..'Z') {
+            verify(" $first$second ")
+        }
+        listOf(null, "", " ", "TWN", "../tw", "/jp.png", "東京", "ß", "İA", "KR",
+            "ＡＢ", "a\u0301", "a\n", "🇹🇼").forEach(::verify)
+    }
+
     @Test fun flagPathsAreLocalAndStrictlyBounded() {
         assertEquals("lan/flags/jp.png", SavedPlaceTimePolicy.flagAssetPath("jp"))
         assertEquals("lan/flags/tw.png", SavedPlaceTimePolicy.flagAssetPath("TW"))

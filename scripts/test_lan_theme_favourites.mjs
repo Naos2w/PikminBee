@@ -345,7 +345,7 @@ try{
   assert.ok(saved.clocks.every(c=>!c.includes("時差")));
   // Compare actual browser text-node mutations using synthetic, detached clocks.
   const clockMutations=await evaluate(`(async()=>{
-    const {destinationTime,refreshDestinationClock}=await import('/map-ui-policy.mjs');
+    const {destinationTime,refreshDestinationClocks}=await import('/map-ui-policy.mjs');
     const first=new Date('2026-11-22T12:00:00Z');
     const zones=['Asia/Taipei','Asia/Tokyo','America/New_York','Europe/London','UTC'];
     function sample(optimized) {
@@ -358,10 +358,10 @@ try{
       }
       const observer=new MutationObserver(()=>{});
       observer.observe(host,{subtree:true,childList:true,characterData:true});
-      const refresh=date=>{for(const clock of host.children){
-        if(optimized) refreshDestinationClock(clock,date);
-        else clock.textContent=destinationTime(clock.dataset.timeZone,date);
-      }};
+      const refresh=date=>{
+        if(optimized) refreshDestinationClocks(host.children,date);
+        else for(const clock of host.children) clock.textContent=destinationTime(clock.dataset.timeZone,date);
+      };
       for(let i=0;i<30;i++)refresh(new Date(+first+i*2000));
       const unchanged=observer.takeRecords().length;
       refresh(new Date(+first+60000));

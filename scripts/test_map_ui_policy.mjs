@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import { BRIGHT_STYLE_URL, samePosition, samePointSequence, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, refreshDestinationClock, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, sessionRenewalPrompt } from "../app/src/main/assets/lan/map-ui-policy.mjs";
+import { BRIGHT_STYLE_URL, samePosition, samePointSequence, currentPosition, createCameraFocus, visibleMapPadding, countryFlagPath, destinationTime, createDestinationTimeBatch, refreshDestinationClocks, refreshDestinationClock, routePresentation, appliedSpeedLabel, createRouteArrivalNotice, routeCameraPoint, routeLegGeometry, renderChangedRouteLegs, sessionRenewalPrompt } from "../app/src/main/assets/lan/map-ui-policy.mjs";
 
 test("route layer equality keeps exact point order across independent polls", () => {
   const first = {lat: 25, lon: 121};
@@ -23,6 +23,43 @@ test("active route leg is display-only and disappears outside the current online
   }
   assert.deepEqual(routeLegGeometry({...state,activeLegGeometry:[b,{lat:Infinity,lon:0}]},"ROUTE").active,[]);
 });
+test("leg layers update independently, preserving initial, clear and style reset behavior",()=>{
+  const a={lat:0,lon:0}, b={lat:0,lon:1}, c={lat:0,lon:2};
+  const initial={completed:[a,b],active:[b,c]};
+  const calls=[];
+  const run=(previous,next)=>{calls.length=0;renderChangedRouteLegs(previous,next,(kind,points)=>calls.push([kind,points]));return [...calls]};
+  assert.deepEqual(run(null,initial),[["completed",initial.completed],["active",initial.active]]);
+  const copy={completed:initial.completed.map(p=>({...p})),active:initial.active.map(p=>({...p}))};
+  assert.deepEqual(run(initial,copy),[]);
+  const activeOnly={...copy,active:[b,{...c,lon:2.000001}]};
+  assert.deepEqual(run(copy,activeOnly),[["active",activeOnly.active]]);
+  const completedOnly={...activeOnly,completed:[b,a]};
+  assert.deepEqual(run(activeOnly,completedOnly),[["completed",completedOnly.completed]]);
+  const both={completed:[a,c],active:[c,b]};
+  assert.deepEqual(run(completedOnly,both),[["completed",both.completed],["active",both.active]]);
+  const cleared={completed:[],active:[]};
+  assert.deepEqual(run(both,cleared),[["completed",[]],["active",[]]]);
+  assert.deepEqual(run(cleared,cleared),[]);
+  assert.deepEqual(run(null,cleared),[["completed",[]],["active",[]]],"style reset recreates empty sources");
+});
+
+test("single-layer display changes halve redundant source calls versus prior combined repaint",()=>{
+  const a={lat:0,lon:0}, b={lat:0,lon:1};
+  let previous=null,before=0,after=0;
+  const oldSources={},newSources={};
+  for(let i=0;i<=100;i++){
+    const next={completed:[a,b],active:[b,{lat:0,lon:2+i/1000}]};
+    if(!previous||!samePointSequence(previous.completed,next.completed)||!samePointSequence(previous.active,next.active)){
+      before+=2;Object.assign(oldSources,next);
+    }
+    renderChangedRouteLegs(previous,next,(kind,points)=>{after++;newSources[kind]=points;});
+    assert.deepEqual(newSources,oldSources);
+    previous=next;
+  }
+  assert.equal(before,202);
+  assert.equal(after,102);
+});
+
 test("renewal prompt appears within five minutes, requires explicit action and never extends expired access",()=>{
   assert.deepEqual(sessionRenewalPrompt(301,false,false,true),{visible:false,canRequest:false});
   assert.deepEqual(sessionRenewalPrompt(300,false,false,true),{visible:true,canRequest:true});
@@ -104,6 +141,42 @@ test("destination clock writes only when the displayed value changes",()=>{
   clock.dataset.countryCode="TW";
   refreshDestinationClock(clock,first);
   assert.equal(text,"11/22 20:00");assert.equal(writes,4);
+});
+
+test("saved clock batch shares identical formatting but not different fallback countries",()=>{
+  const first=new Date("2026-12-31T15:59:00Z");
+  const zones=[["Asia/Taipei","TW"],["Asia/Tokyo","JP"],["invalid/City","TW"],
+    ["invalid/City","JP"],["missing","US"]];
+  const clocks=Array.from({length:500},(_,i)=>{
+    const [timeZone,countryCode]=zones[i%zones.length];
+    return {dataset:{timeZone,countryCode},textContent:""};
+  });
+  const original=Intl.DateTimeFormat.prototype.formatToParts;
+  let calls=0;
+  Intl.DateTimeFormat.prototype.formatToParts=function(...args) {
+    calls++;return original.apply(this,args);
+  };
+  try {
+    refreshDestinationClocks(clocks,first);
+    assert.equal(calls,4,"format each valid zone/country pair once; unknown stays unknown");
+    const expected=clocks.map(c=>destinationTime(c.dataset.timeZone,first,c.dataset.countryCode));
+    assert.deepEqual(clocks.map(c=>c.textContent),expected);
+    calls=0;
+    refreshDestinationClocks(clocks,new Date(+first+60000));
+    assert.equal(calls,4);
+    assert.equal(clocks[0].textContent,"2027/01/01 00:00");
+    assert.equal(clocks[2].textContent,clocks[0].textContent);
+    assert.equal(clocks[4].textContent,"—/— —:—");
+  } finally {Intl.DateTimeFormat.prototype.formatToParts=original;}
+});
+
+test("destination batch snapshots its input date and is recreated across DST",()=>{
+  const first=new Date("2026-11-01T05:59:00Z");
+  const batch=createDestinationTimeBatch(first);
+  first.setTime(+first+60000);
+  assert.equal(batch("America/New_York"),"11/01 01:59");
+  assert.equal(createDestinationTimeBatch(first)("America/New_York"),"11/01 01:00");
+  assert.equal(createDestinationTimeBatch(new Date(NaN))("Asia/Taipei"),"—/— —:—");
 });
 
 test("New York clock skips and repeats the transition hour", () => {
