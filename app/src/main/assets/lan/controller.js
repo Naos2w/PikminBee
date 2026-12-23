@@ -392,6 +392,8 @@ function contextActionTarget(selection, action = "primary") {
     if (action === "origin") return $("set-origin").disabled ? null : $("set-origin");
     return $("add").disabled ? null : $("add");
   }
+  // Camera inspection is independent of permission to change device position.
+  if (action === "view" && mode === "TELEPORT") return $("map-context-view");
   if (action === "primary" && mode === "TELEPORT" && latest.mockPermissionReady && !$("teleport").disabled)
     return $("teleport");
   return null;
