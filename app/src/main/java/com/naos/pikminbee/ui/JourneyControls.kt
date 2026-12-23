@@ -13,13 +13,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.contentDescription
@@ -96,9 +99,34 @@ fun JourneyControls(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         var optionsOpen by remember { mutableStateOf(false) }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+        // The waypoint list and options have different content heights. Start
+        // each page at its own top instead of inheriting the outgoing scroll.
+        val panelScroll = key(optionsOpen) { rememberScrollState() }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(panelScroll),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (optionsOpen) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onUndo, enabled = canEdit && stops.isNotEmpty(),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            .semantics { contentDescription = "撤銷最後加入的路點" },
+                        colors = ButtonDefaults.textButtonColors(contentColor = foreground, disabledContentColor = muted)) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            NaosActionIcon(NaosActionGlyph.UNDO, LocalContentColor.current)
+                            Text("撤銷")
+                        }
+                    }
+                    TextButton(onClick = { confirmClear = true }, enabled = canEdit && stops.isNotEmpty(),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            .semantics { contentDescription = "清除全部路點" },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error, disabledContentColor = muted)) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            NaosActionIcon(NaosActionGlyph.DELETE, LocalContentColor.current)
+                            Text("清除全部")
+                        }
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = onUseCurrentOrigin, enabled = canEdit,
                         modifier = Modifier.weight(1f)) {
@@ -142,16 +170,6 @@ fun JourneyControls(
                     muted = muted,
                 )
 
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    IconButton(onClick = onUndo, enabled = canEdit && stops.isNotEmpty(),
-                        modifier = Modifier.size(48.dp).semantics { contentDescription = "撤銷最後加入的路點" }) {
-                        NaosActionIcon(NaosActionGlyph.UNDO, foreground)
-                    }
-                    IconButton(onClick = { confirmClear = true }, enabled = canEdit && stops.isNotEmpty(),
-                        modifier = Modifier.size(48.dp).semantics { contentDescription = "清除全部路點" }) {
-                        NaosActionIcon(NaosActionGlyph.DELETE, Color(BeeActionColors.STOP_RED))
-                    }
-                }
             } else {
                 RouteWaypointList(
                     stops = stops,
