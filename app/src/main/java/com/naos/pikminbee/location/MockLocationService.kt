@@ -72,6 +72,8 @@ object LocationStatus {
     val mockActive = MutableStateFlow(false)
     val geometry = MutableStateFlow<List<Coordinate>>(emptyList())
     val overlayVisible = MutableStateFlow(false)
+    // Transient Activity UI state, independent of the user-enabled overlay setting.
+    val overlayTemporarilySuppressed = MutableStateFlow(false)
     val progress = MutableStateFlow(WalkingProgressSnapshot())
     /** Opaque, process-local event from a confirmed natural non-loop arrival.
      *  No coordinate, timestamp or persistent history is sent to paired Web. */
@@ -289,6 +291,11 @@ class MockLocationService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        serviceScope.launch {
+            LocationStatus.overlayTemporarilySuppressed.collect { suppressed ->
+                floatingControls?.setTemporarilySuppressed(suppressed)
+            }
+        }
         manager = getSystemService(LocationManager::class.java)
         // Also initialise saved route drafts when Android restores the service
         // before the app Activity has ever been opened in this process.
@@ -430,6 +437,7 @@ class MockLocationService : Service() {
                             )
                     }
                     floatingControls?.show()
+                    floatingControls?.setTemporarilySuppressed(LocationStatus.overlayTemporarilySuppressed.value)
                     updateOverlay()
                     LocationStatus.overlayVisible.value = true
                     // Overlay visibility must never overwrite the shared arrival,

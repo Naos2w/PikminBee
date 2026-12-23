@@ -190,9 +190,14 @@ fun NaosActionIcon(
                     size = Size(12f*scale, 12f*scale),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f*scale))
             NaosActionGlyph.UNDO -> {
-                drawLine(tint, pt(11f, 5f), pt(5f, 11f), pen, StrokeCap.Round)
-                drawLine(tint, pt(5f, 11f), pt(11f, 17f), pen, StrokeCap.Round)
-                drawLine(tint, pt(5f, 11f), pt(17f, 11f), pen, StrokeCap.Round)
+                drawLine(tint, pt(10f, 4f), pt(4f, 10f), pen, StrokeCap.Round)
+                drawLine(tint, pt(4f, 10f), pt(10f, 16f), pen, StrokeCap.Round)
+                val undo = Path().apply {
+                    moveTo(4f * scale, 10f * scale)
+                    lineTo(14f * scale, 10f * scale)
+                    cubicTo(22f * scale, 10f * scale, 22f * scale, 20f * scale, 14f * scale, 20f * scale)
+                }
+                drawPath(undo, tint, style = Stroke(pen, cap = StrokeCap.Round))
             }
             NaosActionGlyph.REVERSE -> {
                 drawLine(tint, pt(8f, 19f), pt(8f, 5f), pen, StrokeCap.Round)

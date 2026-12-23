@@ -663,6 +663,17 @@ try{
   await until(contextVisible,"reopened route context menu");
   const eventPoint=await evaluate("window.__contextEventPoint");
   assert.ok(eventPoint && Number.isFinite(eventPoint.lat) && Number.isFinite(eventPoint.lon));
+  const expectedCoordinate=eventPoint.lat.toFixed(6)+", "+eventPoint.lon.toFixed(6);
+  assert.equal(await evaluate("document.querySelector('#map-context-coordinate').textContent"),expectedCoordinate);
+  await evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.__copiedContextCoordinate=value}}});true");
+  await evaluate("document.querySelector('#map-context-copy').click();true");
+  await until(()=>evaluate("window.__copiedContextCoordinate"),"copy context coordinate");
+  assert.equal(await evaluate("window.__copiedContextCoordinate"),expectedCoordinate);
+  assert.deepEqual(await fixtureState(),beforeMenu,"copy never changes route or device state");
+  assert.equal(await evaluate("document.querySelector('#coordinate').value"),previousCoordinate);
+  await evaluate("delete navigator.clipboard;true");
+  await rightClickMap();
+  await until(contextVisible,"reopen after copying");
   await evaluate("document.querySelector('#map-context-action').click();true");
   await until(async()=> (await fixtureState()).routeStops.length===1,"one synthetic waypoint added");
   const added=await fixtureState();

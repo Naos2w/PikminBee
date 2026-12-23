@@ -44,8 +44,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collect
 
 internal object VisualSheetPolicy {
-    fun canExperiment(debug: Boolean, nativeRequired: Boolean) =
-        debug && !nativeRequired
+    fun canExperiment(debug: Boolean, nativeRequired: Boolean, uat: Boolean = false) =
+        debug && !nativeRequired && !uat
 
     fun useSameWindow(preferred: Boolean, canExperiment: Boolean) =
         preferred && canExperiment
