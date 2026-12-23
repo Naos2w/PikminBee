@@ -217,7 +217,7 @@ fun MapFirstShell(
                         .semantics { contentDescription = "向上展開模式詳細設定" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    PanelChevron(up = true, color = p.muted)
+                    PanelChevron(up = true, color = p.readableSecondary)
                 }
                 MapModeTabs(
                     active = active,
@@ -337,7 +337,7 @@ fun MapFirstShell(
                                 walkStopped -> "已結束 · 本次估算"
                                 else -> "路線草稿"
                             },
-                            color = p.muted, fontSize = 11.sp, maxLines = 1,
+                            color = p.readableSecondary, fontSize = 11.sp, maxLines = 1,
                         )
                         Text(
                             when {
@@ -424,10 +424,10 @@ fun MapFirstShell(
                 }
                 if (!activeWalking && routePreviewReady && routeSnapMetres > 40.0) {
                     Text("路點最大吸附 ${routeSnapMetres.toInt()} 公尺 · 開始前會再次確認",
-                        color = p.muted, fontSize = 11.sp, maxLines = 1)
+                        color = p.readableSecondary, fontSize = 11.sp, maxLines = 1)
                 } else if (!activeWalking && message.isNotBlank()) {
                     Text(message, color = if (message.contains("失敗") || message.contains("無法"))
-                        Color(BeeActionColors.STOP_RED) else p.muted,
+                        Color(BeeActionColors.STOP_RED) else p.readableSecondary,
                         fontSize = 11.sp, maxLines = if (shortRouteLayout) 1 else 3)
                 }
                 if (activeWalking && walkingProgress.totalMetres > 0.0) {
@@ -448,7 +448,7 @@ fun MapFirstShell(
                                 (if (routePaused) " · 繼續後約需 " else " · 剩餘約 ") +
                                     "${(walkingProgress.remainingSeconds + 59L) / 60L} 分鐘"
                             else " · ETA 待確認"),
-                        color = p.muted, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 2,
+                        color = p.readableSecondary, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 2,
                     )
                     Box(Modifier.fillMaxWidth().height(4.dp)
                         .background(p.soft, RoundedCornerShape(4.dp))) {
@@ -546,7 +546,7 @@ fun MapFirstShell(
                     sheetState.hide()
                     if (!sheetState.isVisible) detailsOpen = false
                 } }, modifier = Modifier.size(48.dp).semantics { contentDescription = "收合面板，返回地圖" }) {
-                    PanelChevron(up = false, color = p.muted)
+                    PanelChevron(up = false, color = p.readableSecondary)
                 }
             },
             containerColor = p.surface,

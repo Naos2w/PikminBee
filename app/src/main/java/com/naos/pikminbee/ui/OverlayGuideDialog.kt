@@ -74,7 +74,7 @@ fun OverlayGuideDialog(onFinished: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(title[shownPage], modifier = Modifier.weight(1f))
-                            Text("${shownPage + 1}/${title.size}", fontSize = 12.sp, color = p.muted)
+                            Text("${shownPage + 1}/${title.size}", fontSize = 12.sp, color = p.readableSecondary)
                         }
                         Text(description[shownPage], fontSize = 13.sp)
                         icons[shownPage].forEach { (glyph, label) ->
@@ -95,7 +95,7 @@ fun OverlayGuideDialog(onFinished: () -> Unit) {
                             }
                         }
                         if (shownPage == 0) Text("拖曳小蜜蜂可移動位置，長按圖示可查看名稱。",
-                            fontSize = 12.sp, color = p.muted)
+                            fontSize = 12.sp, color = p.readableSecondary)
                     }
                 }
             }

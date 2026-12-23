@@ -222,7 +222,7 @@ private fun PikminBeeScreen() {
     }
     val semantic = NaosDesignSystem.palette(naosFamily, dark)
     val foreground = semantic.ink
-    val muted = semantic.muted
+    val muted = semantic.readableSecondary
 
     var selected by remember { mutableStateOf(Coordinate(25.0330, 121.5654)) }
     var selectionExplicit by remember { mutableStateOf(false) }
@@ -997,7 +997,7 @@ private fun PikminBeeScreen() {
         primary = semantic.accent, onPrimary = semantic.onAccent,
         background = semantic.bg, onBackground = semantic.ink,
         surface = semantic.surface, onSurface = semantic.ink,
-        surfaceVariant = semantic.soft, onSurfaceVariant = semantic.muted,
+        surfaceVariant = semantic.soft, onSurfaceVariant = semantic.readableSecondary,
         outline = semantic.stroke,
     )) {
         CompositionLocalProvider(

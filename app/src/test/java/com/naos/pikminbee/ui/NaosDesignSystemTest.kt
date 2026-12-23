@@ -60,7 +60,7 @@ class NaosDesignSystemTest {
         }
     }
 
-    @Test fun readableSecondaryMineralTextPreservesCanonicalPaletteAndMeetsContrast() {
+    @Test fun readableSecondaryTextPreservesCanonicalPaletteAndMeetsContrast() {
         fun luminance(c: androidx.compose.ui.graphics.Color): Double {
             fun linear(v: Float): Double =
                 if (v <= 0.04045f) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
@@ -82,10 +82,16 @@ class NaosDesignSystemTest {
             assertTrue(ratio(readable, palette.bg) >= 4.5)
             assertTrue(ratio(readable, palette.surface) >= 4.5)
         }
-        NaosThemeFamily.entries.filter { it != NaosThemeFamily.MINERAL }.forEach { theme ->
+        NaosThemeFamily.entries.forEach { theme ->
             listOf(false, true).forEach { isDark ->
-                assertEquals(NaosDesignSystem.palette(theme, isDark).muted,
-                    NaosDesignSystem.secondaryReadable(theme, isDark))
+                val palette = NaosDesignSystem.palette(theme, isDark)
+                val readable = NaosDesignSystem.secondaryReadable(theme, isDark)
+                assertEquals(palette.readableSecondary, readable)
+                if (isDark) assertEquals(palette.muted, readable)
+                listOf(palette.bg, palette.surface, palette.soft).forEach { background ->
+                    assertTrue("Readable secondary contrast: $theme dark=$isDark",
+                        ratio(readable, background) >= 4.5)
+                }
             }
         }
     }
