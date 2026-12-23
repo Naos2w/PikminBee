@@ -5,6 +5,19 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BeeUiComponentsTest {
+    @Test fun navigationStatusStacksOnNarrowWidths() {
+        assertEquals(true, BeeUiTokens.stackNavigationValue(320f, 1f))
+        assertEquals(true, BeeUiTokens.stackNavigationValue(359f, 1f))
+        assertEquals(false, BeeUiTokens.stackNavigationValue(360f, 1f))
+        assertEquals(false, BeeUiTokens.stackNavigationValue(480f, 1f))
+    }
+
+    @Test fun navigationStatusStacksWithLargeTextEvenOnWideScreens() {
+        assertEquals(false, BeeUiTokens.stackNavigationValue(480f, 1.29f))
+        assertEquals(true, BeeUiTokens.stackNavigationValue(480f, 1.3f))
+        assertEquals(true, BeeUiTokens.stackNavigationValue(600f, 2f))
+    }
+
     @Test fun unfilteredCountIsNotDuplicated() {
         assertNull(BeeUiTokens.filteredCountLabel(total = 12, visible = 12, filtered = false))
     }

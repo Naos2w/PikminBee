@@ -121,12 +121,12 @@ fun BeeSettingsScreen(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             BeeIconButton(label = "返回", onClick = { if (section != null) section = null else onBack() }) {
-                Text("‹", fontSize = 27.sp, color = foreground)
+                NaosActionIcon(NaosActionGlyph.BACK, foreground)
             }
             Text(section?.let { titles[it] } ?: "設定", fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 color = foreground, modifier = Modifier.weight(1f))
             BeeIconButton(label = "設定說明", onClick = { helpOpen = true }) {
-                Text("?", fontSize = 21.sp, color = foreground)
+                NaosActionIcon(NaosActionGlyph.HELP, foreground)
             }
         }
         Column(
