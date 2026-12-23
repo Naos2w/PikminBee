@@ -55,7 +55,7 @@ object OverlayQuickPolicy {
     }
 
     fun nextSpeed(current: WalkSpeedPreset): WalkSpeedPreset {
-        val entries = WalkSpeedPreset.entries
+        val entries = WalkSpeedPreset.selectable
         return entries[(entries.indexOf(current) + 1) % entries.size]
     }
 

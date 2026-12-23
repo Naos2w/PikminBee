@@ -146,7 +146,7 @@ internal class FloatingSpeedPanel(
     init {
         root.addView(current)
         val choices = widgets.row()
-        WalkSpeedPreset.entries.forEach { preset ->
+        WalkSpeedPreset.selectable.forEach { preset ->
             val button = widgets.button(preset.label + "\n" +
                 WalkSpeedProfile.number(preset.kilometresPerHour), 12f) {
                 closeEditor()
