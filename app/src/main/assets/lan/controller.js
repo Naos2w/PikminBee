@@ -806,7 +806,7 @@ function showSpeedFields() {
 }
 function speedPayload() {
   const selected = $("speed").value;
-  if (["SLOW","WALK","FAST"].includes(selected))
+  if (["WALK","FAST","BIKE"].includes(selected))
     return {speedMode:"PRESET",speedPreset:selected};
   const finite = text => {
     const raw = text.trim();
@@ -826,7 +826,7 @@ function speedPayload() {
 }
 $("speed").addEventListener("change", async () => {
   showSpeedFields();
-  if (!["SLOW","WALK","FAST"].includes($("speed").value)) {
+  if (!["WALK","FAST","BIKE"].includes($("speed").value)) {
     speedEditing = true; return;
   }
   speedEditing = false;
@@ -1775,14 +1775,18 @@ async function refresh() {
       "手機 App 版本碼：" + latest.appVersionCode : "手機 App 版本";
     if (!speedEditing) {
       const profile = latest.speedMode || "PRESET";
+      // Older clients may still report the retired 0.8 km/h preset.
+      // Show its actual value as custom, without sending or changing anything.
       $("speed").value = profile === "FIXED" || profile === "RANGE"
-        ? profile : (["SLOW","WALK","FAST"].includes(latest.speedPreset) ? latest.speedPreset : "WALK");
+        ? profile : latest.speedPreset === "SLOW" ? "FIXED"
+        : (["WALK","FAST","BIKE"].includes(latest.speedPreset) ? latest.speedPreset : "WALK");
       if (Number.isFinite(latest.speedKmh)) $("speed-fixed").value = latest.speedKmh.toFixed(1);
+      else if (profile === "PRESET" && latest.speedPreset === "SLOW") $("speed-fixed").value = "0.8";
       if (Number.isFinite(latest.speedMinKmh)) $("speed-min").value = latest.speedMinKmh.toFixed(1);
       if (Number.isFinite(latest.speedMaxKmh)) $("speed-max").value = latest.speedMaxKmh.toFixed(1);
     }
     showSpeedFields();
-    const labels = {SLOW:"慢走 0.8",WALK:"走路 1.4",FAST:"快走 10.8"};
+    const labels = {SLOW:"慢走 0.8",WALK:"走路 1.4",FAST:"快走 10.8",BIKE:"騎腳踏車 15"};
     $("default-speed").textContent = "預設：" +
       (latest.defaultSpeedDisplay || ((labels[latest.defaultSpeedPreset] || labels.WALK) + " km/h"));
     $("make-speed-default").disabled =

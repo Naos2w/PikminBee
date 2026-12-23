@@ -109,16 +109,22 @@ object WalkSpeedState {
     val profile = MutableStateFlow(WalkSpeedProfile.preset(WalkSpeedPreset.DEFAULT))
     private var initialized = false
 
-    fun resolvePreferred(savedDefault: WalkSpeedPreset, savedCustom: String?): WalkSpeedProfile =
-        savedCustom?.let(WalkSpeedProfile::tryFixed)?.let {
-            WalkSpeedProfile.fixed(it.fixedKmh, savedDefault)
-        } ?: WalkSpeedProfile.preset(savedDefault)
+    fun resolvePreferred(savedDefault: WalkSpeedPreset, savedCustom: String?): WalkSpeedProfile {
+        val fallback = if (savedDefault == WalkSpeedPreset.SLOW) WalkSpeedPreset.DEFAULT else savedDefault
+        val custom = savedCustom?.let(WalkSpeedProfile::tryFixed)
+        return when {
+            custom != null -> WalkSpeedProfile.fixed(custom.fixedKmh, fallback)
+            savedDefault == WalkSpeedPreset.SLOW ->
+                WalkSpeedProfile.fixed(savedDefault.kilometresPerHour, fallback)
+            else -> WalkSpeedProfile.preset(fallback)
+        }
+    }
 
     @Synchronized fun initialize(savedDefault: WalkSpeedPreset, savedCustom: String? = null) {
         if (!initialized) {
             val initial = resolvePreferred(savedDefault, savedCustom)
-            selected.value = savedDefault
-            preferred.value = savedDefault
+            selected.value = initial.preset
+            preferred.value = initial.preset
             preferredProfile.value = initial
             profile.value = initial
             initialized = true
