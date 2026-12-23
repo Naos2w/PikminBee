@@ -15,6 +15,7 @@ class VisualSheetPolicyTest {
     @Test fun nativeFallbackOverridesPreference() {
         assertFalse(VisualSheetPolicy.canExperiment(false, false))
         assertFalse(VisualSheetPolicy.canExperiment(true, true))
+        assertFalse(VisualSheetPolicy.canExperiment(true, false, uat = true))
         assertFalse(VisualSheetPolicy.useSameWindow(true, false))
     }
 }

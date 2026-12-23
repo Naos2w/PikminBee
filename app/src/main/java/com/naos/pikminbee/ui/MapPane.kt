@@ -85,6 +85,7 @@ fun LocationMap(
     onCameraFailure: (String) -> Unit = {},
     onCameraGesture: () -> Unit = {},
     onPick: (Coordinate) -> Unit,
+    onLongPick: (Coordinate) -> Unit = {},
     onFlowerPick: (FlowerSpot) -> Unit,
     onStopPick: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -93,14 +94,14 @@ fun LocationMap(
     when (provider) {
         MapProvider.OPEN_FREE_MAP -> OpenFreeMapPane(dark, selected, selectionActive, current, currentIsMock, start, stops, road, routeSegments, previewRoad, flowerSpots,
             cameraRequest, viewport, onViewport, onCameraApplied, mapExplore, onCameraFailure, onCameraGesture,
-            onPick, onFlowerPick, onStopPick, modifier, interactive)
+            onPick, onLongPick, onFlowerPick, onStopPick, modifier, interactive)
         MapProvider.GOOGLE_MAPS -> if (BuildConfig.HAS_GOOGLE_MAPS_KEY) {
             GoogleMapsPane(dark, selected, selectionActive, current, currentIsMock, start, stops, road, routeSegments, previewRoad, flowerSpots,
-                cameraRequest, viewport, onViewport, onCameraApplied, mapExplore, onCameraFailure, onCameraGesture, onPick, onFlowerPick, onStopPick, modifier, interactive)
+                cameraRequest, viewport, onViewport, onCameraApplied, mapExplore, onCameraFailure, onCameraGesture, onPick, onLongPick, onFlowerPick, onStopPick, modifier, interactive)
         } else {
             OpenFreeMapPane(dark, selected, selectionActive, current, currentIsMock, start, stops, road, routeSegments, previewRoad, flowerSpots,
                 cameraRequest, viewport, onViewport, onCameraApplied, mapExplore, onCameraFailure, onCameraGesture,
-                onPick, onFlowerPick, onStopPick, modifier, interactive)
+                onPick, onLongPick, onFlowerPick, onStopPick, modifier, interactive)
         }
     }
 }
@@ -115,7 +116,7 @@ private fun OpenFreeMapPane(
     onViewport: (MapViewport) -> Unit, onCameraApplied: (Int) -> Unit, mapExplore: Boolean,
     onCameraFailure: (String) -> Unit,
     onCameraGesture: () -> Unit,
-    onPick: (Coordinate) -> Unit, onFlowerPick: (FlowerSpot) -> Unit,
+    onPick: (Coordinate) -> Unit, onLongPick: (Coordinate) -> Unit, onFlowerPick: (FlowerSpot) -> Unit,
     onStopPick: ((Int) -> Unit)?,
     modifier: Modifier,
     interactive: Boolean,
@@ -124,6 +125,7 @@ private fun OpenFreeMapPane(
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestInteractive by rememberUpdatedState(interactive)
     val latestOnPick by rememberUpdatedState(onPick)
+    val latestOnLongPick by rememberUpdatedState(onLongPick)
     val latestOnFlowerPick by rememberUpdatedState(onFlowerPick)
     val latestOnStopPick by rememberUpdatedState(onStopPick)
     val latestStops by rememberUpdatedState(stops)
@@ -175,6 +177,10 @@ private fun OpenFreeMapPane(
             ready.uiSettings.isRotateGesturesEnabled = latestInteractive
             ready.uiSettings.isTiltGesturesEnabled = latestInteractive
             ready.uiSettings.isAttributionEnabled = true
+            ready.addOnMapLongClickListener { point ->
+                if (latestInteractive) latestOnLongPick(Coordinate(point.latitude, point.longitude))
+                true
+            }
             ready.addOnMapClickListener { point ->
                 if (latestInteractive) latestOnPick(Coordinate(point.latitude, point.longitude))
                 true
@@ -409,7 +415,7 @@ private fun GoogleMapsPane(
     onViewport: (MapViewport) -> Unit, onCameraApplied: (Int) -> Unit, mapExplore: Boolean,
     onCameraFailure: (String) -> Unit,
     onCameraGesture: () -> Unit,
-    onPick: (Coordinate) -> Unit, onFlowerPick: (FlowerSpot) -> Unit,
+    onPick: (Coordinate) -> Unit, onLongPick: (Coordinate) -> Unit, onFlowerPick: (FlowerSpot) -> Unit,
     onStopPick: ((Int) -> Unit)?,
     modifier: Modifier,
     interactive: Boolean,
@@ -418,6 +424,7 @@ private fun GoogleMapsPane(
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestInteractive by rememberUpdatedState(interactive)
     val latestOnPick by rememberUpdatedState(onPick)
+    val latestOnLongPick by rememberUpdatedState(onLongPick)
     val latestOnFlowerPick by rememberUpdatedState(onFlowerPick)
     val latestOnStopPick by rememberUpdatedState(onStopPick)
     val latestStops by rememberUpdatedState(stops)
@@ -461,6 +468,9 @@ private fun GoogleMapsPane(
             ready.uiSettings.isZoomGesturesEnabled = latestInteractive
             ready.uiSettings.isRotateGesturesEnabled = latestInteractive
             ready.uiSettings.isTiltGesturesEnabled = latestInteractive
+            ready.setOnMapLongClickListener { point ->
+                if (latestInteractive) latestOnLongPick(Coordinate(point.latitude, point.longitude))
+            }
             ready.setOnMapClickListener { point ->
                 if (latestInteractive) latestOnPick(Coordinate(point.latitude, point.longitude))
             }

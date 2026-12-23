@@ -1077,6 +1077,19 @@ class FloatingControls(
         refreshQuick()
     }
 
+    fun setTemporarilySuppressed(suppressed: Boolean) {
+        val view = root ?: return
+        val layout = params ?: return
+        if (suppressed && expanded) toggleExpanded()
+        view.visibility = if (suppressed) View.GONE else View.VISIBLE
+        val flag = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        val flags = if (suppressed) layout.flags or flag else layout.flags and flag.inv()
+        if (flags != layout.flags) {
+            layout.flags = flags
+            runCatching { windows.updateViewLayout(view, layout) }
+        }
+    }
+
     fun dismiss() {
         expanded = false
         speedPanel?.closeEditor()

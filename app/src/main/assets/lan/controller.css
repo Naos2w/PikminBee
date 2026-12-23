@@ -613,7 +613,8 @@ button.maplibregl-popup-close-button:hover{background:var(--soft)}
 button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
 /* The map context action is a viewport overlay, never a map layout column. */
-.map-context-menu{position:fixed;z-index:45;min-width:154px;max-width:calc(100vw - 16px);padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.map-context-menu{position:fixed;z-index:45;min-width:min(154px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.map-context-coordinate{padding:8px 12px;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;border-bottom:1px solid var(--line);margin-bottom:4px}
 .map-context-menu button{display:flex;align-items:center;gap:9px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:8px;background:transparent;text-align:left;white-space:nowrap}
 .map-context-menu button:not(:disabled):hover{background:var(--soft)}
 .map-context-menu button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
