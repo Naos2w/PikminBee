@@ -1592,11 +1592,25 @@ private fun PikminBeeScreen() {
                             val clipboard = context.getSystemService(ClipboardManager::class.java)
                             clipboard?.setPrimaryClip(ClipData.newPlainText("座標", coordinate))
                             mapContextPoint = null
-                        }) { Text("複製座標") }
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
+                                modifier = Modifier.fillMaxWidth()) {
+                                NaosActionIcon(NaosActionGlyph.COPY, androidx.compose.material3.LocalContentColor.current)
+                                Text("複製座標")
+                            }
+                        }
                         TextButton(onClick = {
                             focusMapPoint(point)
                             mapContextPoint = null
-                        }) { Text("地圖移至此處") }
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
+                                modifier = Modifier.fillMaxWidth()) {
+                                NaosActionIcon(NaosActionGlyph.MAP_VIEW, androidx.compose.material3.LocalContentColor.current)
+                                Text("地圖移至此處")
+                            }
+                        }
                     }
                 },
                 confirmButton = { TextButton(onClick = { mapContextPoint = null }) { Text("關閉") } },

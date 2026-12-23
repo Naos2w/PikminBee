@@ -142,7 +142,7 @@ fun NaosModeIcon(index: Int, tint: Color, modifier: Modifier = Modifier) {
 
 /** Shared lightweight vector glyphs; only major actions keep a short text label. */
 enum class NaosActionGlyph {
-    PLAN, PLAY, PAUSE, STOP, UNDO, REVERSE, SORT, REAL_GPS, VIRTUAL_GPS, FLOWER, SPEED, STEPS, REFRESH, EDIT, DONE, CLOCK, MORE, WIFI, GRIP, DELETE, CLEAR
+    PLAN, PLAY, PAUSE, STOP, UNDO, REVERSE, SORT, REAL_GPS, VIRTUAL_GPS, FLOWER, SPEED, STEPS, REFRESH, EDIT, DONE, CLOCK, MORE, WIFI, GRIP, DELETE, CLEAR, COPY, MAP_VIEW
 }
 
 @Composable
@@ -300,6 +300,26 @@ fun NaosActionIcon(
             }
             NaosActionGlyph.MORE -> {
                 for (x in listOf(5f, 12f, 19f)) drawCircle(tint, 1.7f * scale, pt(x, 12f))
+            }
+            // Match the LAN context-menu copy and camera-only crosshair glyphs.
+            NaosActionGlyph.COPY -> {
+                drawRoundRect(tint, topLeft = pt(8f, 8f), size = Size(12f * scale, 12f * scale),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * scale),
+                    style = Stroke(pen))
+                val back = Path().apply {
+                    moveTo(16f * scale, 4f * scale)
+                    lineTo(6f * scale, 4f * scale)
+                    quadraticTo(4f * scale, 4f * scale, 4f * scale, 6f * scale)
+                    lineTo(4f * scale, 16f * scale)
+                }
+                drawPath(back, tint, style = Stroke(pen, cap = StrokeCap.Round))
+            }
+            NaosActionGlyph.MAP_VIEW -> {
+                drawCircle(tint, 6f * scale, pt(12f, 12f), style = Stroke(pen))
+                drawLine(tint, pt(12f, 2f), pt(12f, 6f), pen, StrokeCap.Round)
+                drawLine(tint, pt(12f, 18f), pt(12f, 22f), pen, StrokeCap.Round)
+                drawLine(tint, pt(2f, 12f), pt(6f, 12f), pen, StrokeCap.Round)
+                drawLine(tint, pt(18f, 12f), pt(22f, 12f), pen, StrokeCap.Round)
             }
             NaosActionGlyph.REAL_GPS, NaosActionGlyph.FLOWER -> Unit
         }
