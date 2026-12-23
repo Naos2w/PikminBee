@@ -22,7 +22,7 @@ internal class NaosOverlayActionIcon(
 ) : Drawable() {
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ink
-        strokeWidth = 1.9f
+        strokeWidth = NaosDesignSystem.ICON_STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
         style = Paint.Style.STROKE

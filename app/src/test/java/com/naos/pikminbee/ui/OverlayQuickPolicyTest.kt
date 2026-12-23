@@ -81,7 +81,8 @@ class OverlayQuickPolicyTest {
     @Test fun speedCyclesWithoutChangingSavedDefaults() {
         assertEquals(WalkSpeedPreset.WALK, OverlayQuickPolicy.nextSpeed(WalkSpeedPreset.SLOW))
         assertEquals(WalkSpeedPreset.FAST, OverlayQuickPolicy.nextSpeed(WalkSpeedPreset.WALK))
-        assertEquals(WalkSpeedPreset.SLOW, OverlayQuickPolicy.nextSpeed(WalkSpeedPreset.FAST))
+        assertEquals(WalkSpeedPreset.BIKE, OverlayQuickPolicy.nextSpeed(WalkSpeedPreset.FAST))
+        assertEquals(WalkSpeedPreset.WALK, OverlayQuickPolicy.nextSpeed(WalkSpeedPreset.BIKE))
     }
 
     @Test fun stopDoesNotStandInForCloseAndVirtualRestoreStaysParked() {

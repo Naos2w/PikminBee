@@ -8,6 +8,9 @@ class WalkSpeedPresetTest {
         assertEquals(0.8 / 3.6, WalkSpeedPreset.SLOW.metresPerSecond, 1e-10)
         assertEquals(1.4 / 3.6, WalkSpeedPreset.WALK.metresPerSecond, 1e-10)
         assertEquals(3.0, WalkSpeedPreset.FAST.metresPerSecond, 1e-10)
+        assertEquals(15.0 / 3.6, WalkSpeedPreset.BIKE.metresPerSecond, 1e-10)
+        assertEquals(listOf(WalkSpeedPreset.WALK, WalkSpeedPreset.FAST, WalkSpeedPreset.BIKE), WalkSpeedPreset.selectable)
+        assertEquals(WalkSpeedPreset.BIKE, WalkSpeedPreset.fromSaved("BIKE"))
     }
 
     @Test fun defaultAndUnknownSavedValueAreNormalWalk() {

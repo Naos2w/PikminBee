@@ -122,7 +122,7 @@ fun JourneyControls(
                     else "速度 · " + speedProfile.display,
                     color = muted, fontSize = 12.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WalkSpeedPreset.entries.forEach { option ->
+                    WalkSpeedPreset.selectable.forEach { option ->
                         FilterChip(
                             selected = speedProfile.mode == WalkSpeedMode.PRESET &&
                                 speedPreset == option,

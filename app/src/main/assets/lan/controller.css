@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  --icon-stroke:1.9;
   --bg:#101b22;--text:#eaf2f2;--sub:#c2d0d4;--subtle:#9fb1b8;
   --surface:#1c2b34;--solid:#1b2a33;--soft:rgba(133,163,174,.13);
   --line:rgba(220,237,242,.17);--rim:rgba(255,255,255,.23);
@@ -10,7 +11,7 @@
 @media (prefers-color-scheme:light) {
   :root:not([data-web-theme="dark"]) {
     color-scheme:light;
-    --bg:#e9eff0;--text:#20313a;--sub:#4f626a;--subtle:#5e727a;
+    --bg:#e9eff0;--text:#20313a;--sub:#4f626a;--subtle:#53666e;
     --surface:#ffffff;--solid:#fff;--soft:rgba(81,123,137,.09);
     --line:rgba(53,91,104,.16);--rim:rgba(255,255,255,.85);
     --accent:#8a5715;--accent-ink:#fff;--accent-soft:rgba(174,122,45,.12);
@@ -19,7 +20,7 @@
 }
 :root[data-web-theme="light"] {
   color-scheme:light;
-  --bg:#e9eff0;--text:#20313a;--sub:#4f626a;--subtle:#5e727a;
+  --bg:#e9eff0;--text:#20313a;--sub:#4f626a;--subtle:#53666e;
   --surface:#ffffff;--solid:#fff;--soft:rgba(81,123,137,.09);
   --line:rgba(53,91,104,.16);--rim:rgba(255,255,255,.85);
   --accent:#8a5715;--accent-ink:#fff;--accent-soft:rgba(174,122,45,.12);
@@ -70,7 +71,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .row>*{flex:1;min-width:0}
 .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:16px 0;padding:5px;background:var(--soft);border:1px solid var(--line);border-radius:18px}
 .tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 2px;font-size:12px;min-height:66px;border:1px solid transparent;border-radius:13px;background:transparent;color:var(--sub)}
-.tabs svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.tabs svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:var(--icon-stroke);stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .tabs .mode-active{border-color:var(--rim);background:var(--accent-soft);color:var(--accent);font-weight:750;box-shadow:inset 0 1px 0 var(--rim)}
 .tabs button[aria-pressed=true]{color:var(--accent)}
 .mode-content{min-width:0}
@@ -78,7 +79,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .coordinate-entry input{flex:1;min-width:0}
 .coordinate-entry button{display:grid;place-items:center;flex:0 0 48px;padding:0}
 .action-icon{display:inline-flex;align-items:center;justify-content:center;gap:6px}
-.action-icon svg,.coordinate-entry svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.action-icon svg,.coordinate-entry svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:var(--icon-stroke);stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .route-list-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .route-list-header #pointcount{flex:1;min-width:max-content}
 .route-reverse-feedback{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
@@ -104,7 +105,7 @@ body.remote-active[data-device="mobile"] .route-list-header .action-icon{width:4
 .stop-detail:active{background:var(--button)}
 .waypoint-reselect{display:block;margin-top:4px;font-size:11px;min-height:44px}
 #clear{flex:0 0 44px;min-width:44px;padding:0;color:var(--danger,#d35c51)}
-#clear svg{stroke-width:1.8}
+#clear svg{stroke-width:var(--icon-stroke)}
 body[data-mode="route"]:has(#routehint) .maplibregl-popup .waypoint-reselect{margin-top:4px}
 .stop-number.first{background:#159e5e;color:white}
 .stop-number.via{background:#306eee;color:white}
@@ -221,7 +222,7 @@ body[data-mode="route"]:has(#routehint) .maplibregl-popup .waypoint-reselect{mar
 .map-header>*{flex:0 0 auto}
 .map-header strong{flex:1 1 auto}
 .bookmark-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;min-height:42px;white-space:nowrap}
-.bookmark-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8}
+.bookmark-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:var(--icon-stroke)}
 #web-settings{border:1px solid var(--line);background:var(--soft);padding:12px;border-radius:14px}
 .web-setting-row{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:10px;margin:12px 0}
 .web-setting-row label{font-size:13px;color:var(--text);margin:0}
@@ -385,7 +386,7 @@ body.remote-active #show-saved{
 }
 body.remote-active #show-saved svg,
 body.remote-active .map-tool-group svg{
-  width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round
+  width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:var(--icon-stroke);stroke-linecap:round;stroke-linejoin:round
 }
 body.remote-active #map-status{
   position:fixed;top:calc(var(--top) + 8px);right:calc(var(--right) + 94px);
@@ -613,11 +614,12 @@ button.maplibregl-popup-close-button:hover{background:var(--soft)}
 button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
 /* The map context action is a viewport overlay, never a map layout column. */
-.map-context-menu{position:fixed;z-index:45;min-width:154px;max-width:calc(100vw - 16px);padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.map-context-menu{position:fixed;z-index:45;min-width:min(154px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.map-context-coordinate{padding:8px 12px;color:var(--text);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;border-bottom:1px solid var(--line);margin-bottom:4px}
 .map-context-menu button{display:flex;align-items:center;gap:9px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:8px;background:transparent;text-align:left;white-space:nowrap}
 .map-context-menu button:not(:disabled):hover{background:var(--soft)}
 .map-context-menu button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.map-context-menu button svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.map-context-menu button svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:var(--icon-stroke);stroke-linecap:round;stroke-linejoin:round}
 .map-context-menu button:disabled{cursor:not-allowed;opacity:.5}
 
 /* A dismissible in-page notice works on the existing private LAN HTTP page. */
@@ -625,7 +627,7 @@ button.maplibregl-popup-close-button:focus-visible{outline:2px solid var(--accen
 .route-arrival-notice strong{display:block;font-size:15px}
 .route-arrival-notice small{display:block;color:var(--sub);font-size:12px}
 .route-arrival-notice .arrival-copy{flex:1;min-width:0}
-.route-arrival-notice svg{width:24px;height:24px;flex:none;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.route-arrival-notice svg{width:24px;height:24px;flex:none;fill:none;stroke:var(--accent);stroke-width:var(--icon-stroke);stroke-linecap:round;stroke-linejoin:round}
 .route-arrival-notice button{min-height:44px;width:44px;flex:none;padding:0;font-size:20px}
 .renewal-notice{position:fixed;z-index:47;top:calc(156px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(360px,calc(100vw - 24px));padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
 .renewal-notice strong{font-size:15px}.renewal-notice p{margin:8px 0;color:var(--sub);font-size:13px;line-height:1.45}.renewal-notice .row{margin:0}

@@ -16,6 +16,17 @@ class WalkSpeedStateTest {
         }
     }
 
+    @Test fun retiredSlowDefaultPreservesItsActualSpeedAsCustom() {
+        val old = WalkSpeedState.resolvePreferred(WalkSpeedPreset.SLOW, null)
+        assertEquals(WalkSpeedMode.FIXED, old.mode)
+        assertEquals(0.8, old.fixedKmh, 0.0)
+        assertEquals(WalkSpeedPreset.WALK, old.preset)
+        val custom = WalkSpeedState.resolvePreferred(WalkSpeedPreset.SLOW, "5.2")
+        assertEquals(5.2, custom.fixedKmh, 0.0)
+        assertEquals(WalkSpeedProfile.preset(WalkSpeedPreset.BIKE),
+            WalkSpeedState.resolvePreferred(WalkSpeedPreset.BIKE, null))
+    }
+
     @Test fun customDefaultAndCurrentSessionRemainIndependent() {
         val oldCurrent = WalkSpeedState.profile.value
         val oldPreferred = WalkSpeedState.preferredProfile.value

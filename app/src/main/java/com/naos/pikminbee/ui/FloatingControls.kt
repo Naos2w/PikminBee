@@ -366,7 +366,7 @@ class FloatingControls(
             }
         }
         repaint(holder)
-        quickSteps?.setTextColor(palette.muted.toArgb())
+        quickSteps?.setTextColor(palette.readableSecondary.toArgb())
         headerBack?.setImageDrawable(NaosOverlayActionIcon(OverlayGlyph.BACK, palette.ink.toArgb(), dp(22)))
         overflowAction?.background = softButtonBackground()
         speedPanel?.repaint()
@@ -757,7 +757,7 @@ class FloatingControls(
         val stepsLine = TextView(context).apply {
             text = ""
             textSize = 11f
-            setTextColor(colors().muted.toArgb())
+            setTextColor(colors().readableSecondary.toArgb())
             setPadding(dp(9), dp(1), dp(9), dp(7))
             maxLines = 2
         }
@@ -1075,6 +1075,19 @@ class FloatingControls(
         planningRoute = planningFlowers
         updateStepSummary()
         refreshQuick()
+    }
+
+    fun setTemporarilySuppressed(suppressed: Boolean) {
+        val view = root ?: return
+        val layout = params ?: return
+        if (suppressed && expanded) toggleExpanded()
+        view.visibility = if (suppressed) View.GONE else View.VISIBLE
+        val flag = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        val flags = if (suppressed) layout.flags or flag else layout.flags and flag.inv()
+        if (flags != layout.flags) {
+            layout.flags = flags
+            runCatching { windows.updateViewLayout(view, layout) }
+        }
     }
 
     fun dismiss() {

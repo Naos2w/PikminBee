@@ -2,6 +2,8 @@ package com.naos.pikminbee
 
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -49,6 +51,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -215,7 +222,7 @@ private fun PikminBeeScreen() {
     }
     val semantic = NaosDesignSystem.palette(naosFamily, dark)
     val foreground = semantic.ink
-    val muted = semantic.muted
+    val muted = semantic.readableSecondary
 
     var selected by remember { mutableStateOf(Coordinate(25.0330, 121.5654)) }
     var selectionExplicit by remember { mutableStateOf(false) }
@@ -253,10 +260,11 @@ private fun PikminBeeScreen() {
             ?.getBooleanExtra(MainActivity.EXTRA_OPEN_WIFI_SETTINGS, false) == true)
     }
     val places by SavedPlaceState.places.collectAsState()
+    var mapContextPoint by remember { mutableStateOf<Coordinate?>(null) }
     var showFavourites by rememberSaveable { mutableStateOf(false) }
     var preferSameWindowSheet by remember { mutableStateOf(false) }
     val nativeSheetRequired = rememberNativeVisualSheetRequired()
-    val allowVisualSheetExperiment = VisualSheetPolicy.canExperiment(BuildConfig.DEBUG, nativeSheetRequired)
+    val allowVisualSheetExperiment = VisualSheetPolicy.canExperiment(BuildConfig.DEBUG, nativeSheetRequired, BuildConfig.APPLICATION_ID.endsWith(".uat"))
     var favouritePlaceSort by rememberSaveable { mutableStateOf(SavedPlaceListPolicy.Sort.NEWEST) }
     var favouritePlacesGrouped by rememberSaveable { mutableStateOf(false) }
     var favouriteRouteSort by rememberSaveable { mutableStateOf(SavedRouteListPolicy.Sort.EXISTING) }
@@ -636,6 +644,27 @@ private fun PikminBeeScreen() {
             } == true) BeePage.SETTINGS
             else if (prefs.setupCompleted()) BeePage.MAP else BeePage.PERMISSIONS)
     }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumed by remember(lifecycleOwner) { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumed = true
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                resumed = false
+                LocationStatus.overlayTemporarilySuppressed.value = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            LocationStatus.overlayTemporarilySuppressed.value = false
+        }
+    }
+    SideEffect {
+        LocationStatus.overlayTemporarilySuppressed.value = resumed &&
+            (activePage != BeePage.MAP || showFavourites || mapContextPoint != null)
+    }
+    LaunchedEffect(activePage, tab) { mapContextPoint = null }
     val routeCameraAvailable = activeRouteWalk && tab == ToolTab.ROUTE &&
         activePage == BeePage.MAP && mockPosition != null
     LaunchedEffect(routeCameraAvailable, routeCameraFollowing, mockPosition) {
@@ -968,7 +997,7 @@ private fun PikminBeeScreen() {
         primary = semantic.accent, onPrimary = semantic.onAccent,
         background = semantic.bg, onBackground = semantic.ink,
         surface = semantic.surface, onSurface = semantic.ink,
-        surfaceVariant = semantic.soft, onSurfaceVariant = semantic.muted,
+        surfaceVariant = semantic.soft, onSurfaceVariant = semantic.readableSecondary,
         outline = semantic.stroke,
     )) {
         CompositionLocalProvider(
@@ -1266,6 +1295,7 @@ private fun PikminBeeScreen() {
                 onCameraFailure = { message = it },
                 onCameraGesture = ::stopRouteCameraFollow,
                 flowerSpots = emptyList(),
+                onLongPick = { point -> mapContextPoint = point },
                 onPick = { point ->
                     stopRouteCameraFollow()
                     coordinateInputDismissToken++
@@ -1550,6 +1580,28 @@ private fun PikminBeeScreen() {
             )
                 }
             }
+        if (activePage == BeePage.MAP) mapContextPoint?.let { point ->
+            val coordinate = String.format(java.util.Locale.US, "%.6f, %.6f", point.latitude, point.longitude)
+            AlertDialog(
+                onDismissRequest = { mapContextPoint = null },
+                title = { Text("地圖座標") },
+                text = {
+                    Column {
+                        Text(coordinate)
+                        TextButton(onClick = {
+                            val clipboard = context.getSystemService(ClipboardManager::class.java)
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("座標", coordinate))
+                            mapContextPoint = null
+                        }) { Text("複製座標") }
+                        TextButton(onClick = {
+                            focusMapPoint(point)
+                            mapContextPoint = null
+                        }) { Text("地圖移至此處") }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { mapContextPoint = null }) { Text("關閉") } },
+            )
+        }
         if (showFavourites && activePage == BeePage.MAP) {
             ExperimentalVisualSheet(
                 sameWindow = VisualSheetPolicy.useSameWindow(preferSameWindowSheet, allowVisualSheetExperiment),

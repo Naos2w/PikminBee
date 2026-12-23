@@ -177,7 +177,7 @@ fun BeeSettingsScreen(
                             Text("預設速度", fontWeight = FontWeight.SemiBold, color = foreground)
                             androidx.compose.foundation.layout.FlowRow(
                                 Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                WalkSpeedPreset.entries.forEach { option ->
+                                WalkSpeedPreset.selectable.forEach { option ->
                                     FilterChip(selected = !customOpen && defaultSpeed.mode == WalkSpeedMode.PRESET &&
                                         defaultSpeed.preset == option, onClick = {
                                             customOpen = false

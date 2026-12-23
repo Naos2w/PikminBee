@@ -72,7 +72,7 @@ let teleportBusy = false, pendingTeleportConfirmation = null;
 let mapContextSelection = null;
 const mapContextActions = [
   ["primary","map-context-action"], ["view","map-context-view"],
-  ["origin","map-context-origin"], ["save","map-context-save"]
+  ["origin","map-context-origin"], ["copy","map-context-copy"], ["save","map-context-save"]
 ];
 const routeArrivalNotice = createRouteArrivalNotice();
 function hideRouteArrivalNotice() { $("route-arrival-notice").classList.add("hidden"); }
@@ -383,6 +383,7 @@ function contextActionTarget(selection, action = "primary") {
   if (!selection || selection.mode !== mode || settingsOpen ||
       !token || token !== selection.session || !connected || !remoteLinkHealthy ||
       !latest || Date.now() >= sessionDeadlineMs) return null;
+  if (action === "copy") return $("map-context-copy");
   if (action === "save") return $("map-context-save");
   if (routeEditingBusy()) return null;
   if (mode === "ROUTE") {
@@ -419,9 +420,10 @@ function openMapContextMenu(event) {
   mapContextSelection = selection;
   updateMapContextMenu();
   const menu = $("map-context-menu");
+  $("map-context-coordinate").textContent = point.lat.toFixed(6) + ", " + point.lon.toFixed(6);
   $("map-context-label").textContent = mode === "ROUTE" ? "加入路點" : "瞬移至此";
   $("map-context-icon").setAttribute("d", mode === "ROUTE" ?
-    "M12 5v14M5 12h14" : "M13 2 4 14h7l-1 8 10-12h-7l1-8Z");
+    "M12 5v14M5 12h14" : "m3 11 19-9-9 19-2-8Z");
   menu.style.left = "8px";
   menu.style.top = "8px";
   menu.classList.remove("hidden");
@@ -430,6 +432,15 @@ function openMapContextMenu(event) {
   menu.style.top = Math.max(8, Math.min(original.clientY, window.innerHeight - rect.height - 8)) + "px";
   $(actions[0][1]).focus({preventScroll:true});
 }
+$("map-context-copy").addEventListener("click", async () => {
+  const selection = mapContextSelection;
+  const valid = contextActionTarget(selection, "copy");
+  closeMapContextMenu();
+  if (!valid) return;
+  const {lat,lon} = selection.point;
+  if (await copyCoordinate(lat.toFixed(6) + ", " + lon.toFixed(6), document.body))
+    setMessage("已複製座標");
+});
 $("map-context-save").addEventListener("click", () => {
   const selection = mapContextSelection;
   const valid = contextActionTarget(selection, "save");
@@ -806,7 +817,7 @@ function showSpeedFields() {
 }
 function speedPayload() {
   const selected = $("speed").value;
-  if (["SLOW","WALK","FAST"].includes(selected))
+  if (["WALK","FAST","BIKE"].includes(selected))
     return {speedMode:"PRESET",speedPreset:selected};
   const finite = text => {
     const raw = text.trim();
@@ -826,7 +837,7 @@ function speedPayload() {
 }
 $("speed").addEventListener("change", async () => {
   showSpeedFields();
-  if (!["SLOW","WALK","FAST"].includes($("speed").value)) {
+  if (!["WALK","FAST","BIKE"].includes($("speed").value)) {
     speedEditing = true; return;
   }
   speedEditing = false;
@@ -1775,14 +1786,18 @@ async function refresh() {
       "手機 App 版本碼：" + latest.appVersionCode : "手機 App 版本";
     if (!speedEditing) {
       const profile = latest.speedMode || "PRESET";
+      // Older clients may still report the retired 0.8 km/h preset.
+      // Show its actual value as custom, without sending or changing anything.
       $("speed").value = profile === "FIXED" || profile === "RANGE"
-        ? profile : (["SLOW","WALK","FAST"].includes(latest.speedPreset) ? latest.speedPreset : "WALK");
+        ? profile : latest.speedPreset === "SLOW" ? "FIXED"
+        : (["WALK","FAST","BIKE"].includes(latest.speedPreset) ? latest.speedPreset : "WALK");
       if (Number.isFinite(latest.speedKmh)) $("speed-fixed").value = latest.speedKmh.toFixed(1);
+      else if (profile === "PRESET" && latest.speedPreset === "SLOW") $("speed-fixed").value = "0.8";
       if (Number.isFinite(latest.speedMinKmh)) $("speed-min").value = latest.speedMinKmh.toFixed(1);
       if (Number.isFinite(latest.speedMaxKmh)) $("speed-max").value = latest.speedMaxKmh.toFixed(1);
     }
     showSpeedFields();
-    const labels = {SLOW:"慢走 0.8",WALK:"走路 1.4",FAST:"快走 10.8"};
+    const labels = {SLOW:"慢走 0.8",WALK:"走路 1.4",FAST:"快走 10.8",BIKE:"騎腳踏車 15"};
     $("default-speed").textContent = "預設：" +
       (latest.defaultSpeedDisplay || ((labels[latest.defaultSpeedPreset] || labels.WALK) + " km/h"));
     $("make-speed-default").disabled =
@@ -1940,7 +1955,7 @@ function savedAction(text,handler) {
   const button=document.createElement("button");button.type="button";
   button.textContent=text;button.addEventListener("click",handler);return button;
 }
-async function copySavedCoordinate(value) {
+async function copyCoordinate(value, container) {
   try {
     if (!navigator.clipboard?.writeText) throw Error("Clipboard unavailable on LAN");
     await navigator.clipboard.writeText(value);
@@ -1948,12 +1963,16 @@ async function copySavedCoordinate(value) {
     // Plain local HTTP cannot always use the async Clipboard API.
     const field=document.createElement("textarea");field.value=value;
     field.style.position="fixed";field.style.opacity="0";
-    $("saved-dialog").append(field);field.select();
+    container.append(field);field.select();
     let copied=false;try{copied=document.execCommand("copy");}catch(_){}
     field.remove();
-    if(!copied){prompt("請複製座標",value);return;}
+    if(!copied){prompt("請複製座標",value);return false;}
   }
-  $("saved-enrich-status").textContent="已複製座標";
+  return true;
+}
+async function copySavedCoordinate(value) {
+  if (await copyCoordinate(value, $("saved-dialog")))
+    $("saved-enrich-status").textContent="已複製座標";
 }
 function renderSaved() {
   const list = $("saved-list");

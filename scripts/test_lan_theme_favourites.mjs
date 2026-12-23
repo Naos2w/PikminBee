@@ -173,8 +173,27 @@ try{
   async function choose(theme){
     await evaluate("(()=>{const s=document.querySelector('#web-appearance');s.value="+JSON.stringify(theme)+";s.dispatchEvent(new Event('change'));return true})()");
   }
-  await choose("dark");const dark=await popupStyle();
-  await choose("light");const light=await popupStyle();
+  // Audit effective CSS tokens in both themes, including translucent soft panels.
+  async function auditTheme(theme) {
+    await choose(theme);
+    const values=await evaluate(`(() => {
+      const s=getComputedStyle(document.documentElement);
+      const tokens=Object.fromEntries(["bg","surface","soft","text","sub","subtle"].map(n=>[n,s.getPropertyValue("--"+n).trim()]));
+      const stroke=["#mode-teleport svg","#mode-route svg","#mode-settings svg","#map-context-copy svg"].map(selector=>parseFloat(getComputedStyle(document.querySelector(selector)).strokeWidth));
+      return {tokens,stroke};
+    })()`);
+    const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+    const lum=arr=>arr.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+    const ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+    const t=values.tokens, soft=t.soft.slice(5,-1).split(",").map(Number);
+    const plain=[rgb(t.bg),rgb(t.surface)];
+    const backgrounds=[...plain,...plain.map(b=>b.map((v,i)=>soft[i]*soft[3]+v*(1-soft[3])))];
+    for(const role of ["text","sub","subtle"])
+      for(const bg of backgrounds) assert.ok(ratio(rgb(t[role]),bg)>=4.5,theme+" "+role+" contrast");
+    for(const stroke of values.stroke) assert.equal(stroke,1.9,theme+" consistent icon stroke");
+  }
+  await auditTheme("dark");const dark=await popupStyle();
+  await auditTheme("light");const light=await popupStyle();
   assert.ok(dark.text.includes("路點 2") && light.text.includes("路點 2"));
   assert.equal(dark.bg,"rgb(28, 43, 52)");assert.equal(dark.fg,"rgb(234, 242, 242)");
   assert.equal(light.bg,"rgb(255, 255, 255)");assert.equal(light.fg,"rgb(32, 49, 58)");
@@ -663,6 +682,17 @@ try{
   await until(contextVisible,"reopened route context menu");
   const eventPoint=await evaluate("window.__contextEventPoint");
   assert.ok(eventPoint && Number.isFinite(eventPoint.lat) && Number.isFinite(eventPoint.lon));
+  const expectedCoordinate=eventPoint.lat.toFixed(6)+", "+eventPoint.lon.toFixed(6);
+  assert.equal(await evaluate("document.querySelector('#map-context-coordinate').textContent"),expectedCoordinate);
+  await evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.__copiedContextCoordinate=value}}});true");
+  await evaluate("document.querySelector('#map-context-copy').click();true");
+  await until(()=>evaluate("window.__copiedContextCoordinate"),"copy context coordinate");
+  assert.equal(await evaluate("window.__copiedContextCoordinate"),expectedCoordinate);
+  assert.deepEqual(await fixtureState(),beforeMenu,"copy never changes route or device state");
+  assert.equal(await evaluate("document.querySelector('#coordinate').value"),previousCoordinate);
+  await evaluate("delete navigator.clipboard;true");
+  await rightClickMap();
+  await until(contextVisible,"reopen after copying");
   await evaluate("document.querySelector('#map-context-action').click();true");
   await until(async()=> (await fixtureState()).routeStops.length===1,"one synthetic waypoint added");
   const added=await fixtureState();
