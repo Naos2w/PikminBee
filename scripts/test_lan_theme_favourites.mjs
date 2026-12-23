@@ -752,6 +752,13 @@ try{
   const contextActionVisible=id=>evaluate("!document.querySelector('#map-context-"+id+"').classList.contains('hidden')");
   assert.equal(await contextVisible(),true,"saving remains available without mock permission");
   assert.equal(await contextActionVisible("action"),false,"permission not granted: no test-position action");
+  assert.equal(await contextActionVisible("view"),true,"camera-only inspection does not require position permission");
+  const beforeTeleportView=await fixtureState();
+  const beforeTeleportInput=await evaluate("document.querySelector('#coordinate').value");
+  await evaluate("document.querySelector('#map-context-view').click();true");
+  assert.equal(await contextVisible(),false,"camera action closes menu");
+  assert.deepEqual(await fixtureState(),beforeTeleportView,"camera action does not change device or route state");
+  assert.equal(await evaluate("document.querySelector('#coordinate').value"),beforeTeleportInput,"camera action does not replace coordinate input");
   const permission=await fetch(url+"/api/preview/mock-permission",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({approved:true})});
   assert.ok(permission.ok);
   await until(async()=>{await rightClickMap();return await contextVisible()&&await contextActionVisible("action")},"authorised synthetic test position menu");

@@ -38,6 +38,16 @@ class PikminBeeThemeColorsTest {
         readable("light primary container", s.onPrimaryContainer, s.primaryContainer)
     }
 
+    @Test fun destructiveTextActionsAreReadableOnAllMapSheetSurfaces() {
+        NaosThemeFamily.entries.forEach { theme ->
+            listOf(false, true).forEach { dark ->
+                val palette = NaosDesignSystem.palette(theme, dark)
+                val error = PikminBeeThemeColors.forDarkMode(dark).error
+                readable("$theme dark=$dark clear action", error, palette.surface)
+            }
+        }
+    }
+
     @Test fun honeyPrimaryActionAlwaysUsesWhiteText() {
         readable("honey primary button", Color.White, Color(0xFF9F5E0C))
     }
