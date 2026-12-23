@@ -179,7 +179,7 @@ fun BeePermissionWizard(
             Text(
                 if (initial) "依序完成需要的權限，其他項目可略過。"
                 else "檢查裝置權限，不會自動啟動定位。",
-                color = palette.muted,
+                color = palette.readableSecondary,
                 fontSize = 13.sp,
             )
             LinearProgressIndicator(progress = { (step + 1f) / 5f }, modifier = Modifier.fillMaxWidth())
@@ -194,7 +194,7 @@ fun BeePermissionWizard(
                         else "尚未開啟 · 可選擇略過",
                         color = if (status.checked(step))
                             androidx.compose.ui.graphics.Color(if (dark) 0xFF75D9B0 else 0xFF146545)
-                        else palette.muted,
+                        else palette.readableSecondary,
                     )
                     Button(onClick = ::requestCurrent, enabled = step != 0 || !status.preciseLocation,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {

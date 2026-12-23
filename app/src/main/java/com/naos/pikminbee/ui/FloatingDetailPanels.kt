@@ -214,7 +214,7 @@ internal class FloatingSpeedPanel(
     fun repaint() {
         widgets.repaint()
         editor.setTextColor(palette().ink.toArgb())
-        editor.setHintTextColor(palette().muted.toArgb())
+        editor.setHintTextColor(palette().readableSecondary.toArgb())
         editor.background = widgets.background()
     }
 }

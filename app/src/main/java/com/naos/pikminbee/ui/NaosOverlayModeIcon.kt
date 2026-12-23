@@ -17,7 +17,7 @@ internal class NaosOverlayModeIcon(
 ) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = this@NaosOverlayModeIcon.color
-        strokeWidth = pixels / 12f
+        strokeWidth = NaosDesignSystem.ICON_STROKE
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
@@ -28,7 +28,7 @@ internal class NaosOverlayModeIcon(
         val save = canvas.save()
         canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
         canvas.scale(bounds.width() / 24f, bounds.height() / 24f)
-        paint.strokeWidth = 1.9f
+        paint.strokeWidth = NaosDesignSystem.ICON_STROKE
         paint.style = Paint.Style.STROKE
         when (mode) {
             0 -> {
@@ -39,8 +39,8 @@ internal class NaosOverlayModeIcon(
                 canvas.drawPath(path, paint)
             }
             1 -> {
-                canvas.drawLine(5f, 7f, 5f, 15f, paint)
-                canvas.drawLine(5f, 15f, 18f, 15f, paint)
+                canvas.drawLine(5f, 7.5f, 5f, 19f, paint)
+                canvas.drawLine(5f, 19f, 16.5f, 19f, paint)
                 canvas.drawCircle(5f, 5f, 2.5f, paint)
                 canvas.drawCircle(19f, 19f, 2.5f, paint)
             }

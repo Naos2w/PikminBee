@@ -74,7 +74,7 @@ import java.text.NumberFormat
 @Composable
 fun HealthConnectReadSettings(palette: NaosPalette) {
     val foreground = palette.ink
-    val muted = palette.muted
+    val muted = palette.readableSecondary
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
@@ -476,7 +476,7 @@ private fun HealthRow(palette: NaosPalette, glyph: NaosActionGlyph, title: Strin
         NaosActionIcon(glyph, palette.accent)
         Column(Modifier.weight(1f)) {
             Text(title, color = palette.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = palette.muted, fontSize = 12.sp)
+            Text(subtitle, color = palette.readableSecondary, fontSize = 12.sp)
         }
         action()
     }
@@ -489,7 +489,7 @@ private fun HealthNavigationRow(palette: NaosPalette, glyph: NaosActionGlyph, ti
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             NaosActionIcon(glyph, palette.accent)
             Text(title, color = palette.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
-            Text("›", color = palette.muted, fontSize = 24.sp)
+            Text("›", color = palette.readableSecondary, fontSize = 24.sp)
         }
     }
 }

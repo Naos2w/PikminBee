@@ -90,10 +90,10 @@ fun MapGlass(
 /** Custom vector glyphs, one consistent 24dp style (no emoji or font-dependent icons). */
 @Composable
 fun NaosModeIcon(index: Int, tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(22.dp)) {
+    Canvas(modifier.size(NaosDesignSystem.ACTION_ICON_DP.dp)) {
         val s = size.minDimension / 24f
         fun p(x: Float, y: Float) = Offset(x * s, y * s)
-        val stroke = 1.9f * s
+        val stroke = NaosDesignSystem.ICON_STROKE * s
         when (index) {
             0 -> { // direct teleport: navigational arrow
                 val tri = Path().apply {
@@ -106,8 +106,8 @@ fun NaosModeIcon(index: Int, tint: Color, modifier: Modifier = Modifier) {
                 drawPath(tri, tint, style = Stroke(stroke, cap = StrokeCap.Round))
             }
             1 -> {
-                drawLine(tint, p(5f, 7f), p(5f, 15f), stroke, StrokeCap.Round)
-                drawLine(tint, p(5f, 15f), p(18f, 15f), stroke, StrokeCap.Round)
+                drawLine(tint, p(5f, 7.5f), p(5f, 19f), stroke, StrokeCap.Round)
+                drawLine(tint, p(5f, 19f), p(16.5f, 19f), stroke, StrokeCap.Round)
                 drawCircle(tint, 2.5f*s, p(5f, 5f), style = Stroke(stroke))
                 drawCircle(tint, 2.5f*s, p(19f, 19f), style = Stroke(stroke))
             }
@@ -157,10 +157,10 @@ fun NaosActionIcon(
         NaosModeIcon(4, tint, modifier)
         return
     }
-    Canvas(modifier.size(22.dp)) {
+    Canvas(modifier.size(NaosDesignSystem.ACTION_ICON_DP.dp)) {
         val scale = size.minDimension / 24f
         fun pt(x: Float, y: Float) = Offset(x * scale, y * scale)
-        val pen = 1.9f * scale
+        val pen = NaosDesignSystem.ICON_STROKE * scale
         when (glyph) {
             NaosActionGlyph.PLAN -> {
                 drawCircle(tint, 2.5f * scale, pt(5f, 5f), style = Stroke(pen))
@@ -331,7 +331,7 @@ fun NaosBeeHomeIcon(tint: Color, modifier: Modifier = Modifier) {
 fun NaosUtilityIcon(kind: Int, tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier.size(24.dp)) {
         val scale = size.minDimension / 24f
-        val stroke = Stroke(width = 1.8f * scale, cap = StrokeCap.Round)
+        val stroke = Stroke(width = NaosDesignSystem.ICON_STROKE * scale, cap = StrokeCap.Round)
         fun pt(x: Float, y: Float) = Offset(x * scale, y * scale)
         if (kind == 0) {
             drawCircle(tint, radius = 7f * scale, center = pt(12f, 12f), style = stroke)
@@ -341,7 +341,7 @@ fun NaosUtilityIcon(kind: Int, tint: Color, modifier: Modifier = Modifier) {
                 val dx = kotlin.math.cos(rad).toFloat()
                 val dy = kotlin.math.sin(rad).toFloat()
                 drawLine(tint, pt(12f + 8.6f*dx, 12f + 8.6f*dy),
-                    pt(12f + 11f*dx, 12f + 11f*dy), 1.8f * scale, StrokeCap.Round)
+                    pt(12f + 11f*dx, 12f + 11f*dy), NaosDesignSystem.ICON_STROKE * scale, StrokeCap.Round)
             }
         } else {
             val path = Path().apply {
@@ -354,8 +354,8 @@ fun NaosUtilityIcon(kind: Int, tint: Color, modifier: Modifier = Modifier) {
                 close()
             }
             drawPath(path, tint, style = stroke)
-            drawLine(tint, pt(8.5f, 12f), pt(11f, 14.5f), 1.8f*scale)
-            drawLine(tint, pt(11f, 14.5f), pt(16f, 9.5f), 1.8f*scale)
+            drawLine(tint, pt(8.5f, 12f), pt(11f, 14.5f), NaosDesignSystem.ICON_STROKE * scale, StrokeCap.Round)
+            drawLine(tint, pt(11f, 14.5f), pt(16f, 9.5f), NaosDesignSystem.ICON_STROKE * scale, StrokeCap.Round)
         }
     }
 }
@@ -443,7 +443,7 @@ fun CoordinateTopBar(
             Column(Modifier.weight(1f).then(editArea).heightIn(min = 48.dp),
                 verticalArrangement = Arrangement.Center) {
                 Text(modeTitle,
-                    fontSize = 11.sp, color = palette.muted)
+                    fontSize = 11.sp, color = palette.readableSecondary)
                 if (showingEditor) {
                     BasicTextField(
                         value = value,
@@ -451,7 +451,7 @@ fun CoordinateTopBar(
                         decorationBox = { inner ->
                             Box {
                                 if (value.isEmpty()) {
-                                    Text(coordinatePlaceholder, color = palette.muted, fontSize = 14.sp,
+                                    Text(coordinatePlaceholder, color = palette.readableSecondary, fontSize = 14.sp,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 inner()
@@ -475,7 +475,7 @@ fun CoordinateTopBar(
                         text = if (teleportEnabled) (com.naos.pikminbee.domain.Coordinate.parseCombined(value)?.let {
                             "%.4f, %.4f".format(java.util.Locale.US, it.latitude, it.longitude)
                         } ?: value.ifEmpty { coordinatePlaceholder }) else routeHint,
-                        color = if (value.isEmpty()) palette.muted else palette.ink,
+                        color = if (value.isEmpty()) palette.readableSecondary else palette.ink,
                         fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth()
@@ -504,7 +504,7 @@ fun CoordinateTopBar(
                 ) {
                     NaosActionIcon(
                         if (showingEditor) NaosActionGlyph.CLEAR else NaosActionGlyph.EDIT,
-                        if (showingEditor && value.isEmpty()) palette.muted else palette.ink
+                        if (showingEditor && value.isEmpty()) palette.readableSecondary else palette.ink
                     )
                 }
             }
@@ -564,7 +564,7 @@ fun CompactModeHeader(
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(mode, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = p.ink)
-            Text(description, fontSize = 12.sp, color = p.muted, maxLines = 1)
+            Text(description, fontSize = 12.sp, color = p.readableSecondary, maxLines = 1)
         }
         TextButton(onClick = onExpand, modifier = Modifier.heightIn(min = 48.dp)) {
             Text("展開操作 ⌃", color = p.accent, fontSize = 12.sp)
