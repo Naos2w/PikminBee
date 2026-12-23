@@ -156,10 +156,14 @@ internal fun FavouritesPanel(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("收藏地點與路線", color = foreground, fontWeight = FontWeight.SemiBold,
                     fontSize = 18.sp, modifier = Modifier.weight(1f))
-                IconButton(onClick = if (showingRoutes) onAddRoute else onAddPlace,
+                BeeIconButton(label = if (showingRoutes) "收藏目前路線" else "收藏目前模擬位置",
+                    onClick = if (showingRoutes) onAddRoute else onAddPlace,
                     enabled = if (showingRoutes) canAddRoute else !savingPlace,
-                    modifier = Modifier.semantics { contentDescription = if (showingRoutes) "收藏目前路線" else "收藏目前模擬位置" }) {
-                    Text(if (!showingRoutes && savingPlace) "…" else "+", fontSize = 25.sp, color = androidx.compose.material3.LocalContentColor.current)
+                    state = if (!showingRoutes && savingPlace) "儲存中" else null) {
+                    val ink = androidx.compose.material3.LocalContentColor.current
+                    if (!showingRoutes && savingPlace) androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp), color = ink, strokeWidth = 2.dp)
+                    else NaosActionIcon(NaosActionGlyph.ADD, ink)
                 }
                 Box {
                     BeeIconButton(label = "收藏說明與更多操作", onClick = { headerMenuOpen = true }) {
@@ -323,10 +327,12 @@ internal fun FavouritesPanel(
                                         NaosActionIcon(NaosActionGlyph.MORE, muted)
                                     }
                                     DropdownMenu(expanded = menuId == place.id, onDismissRequest = { menuId = null }) {
-                                        DropdownMenuItem(text = { Text("改名") }, onClick = {
+                                        DropdownMenuItem(text = { Text("改名") },
+                                            leadingIcon = { NaosActionIcon(NaosActionGlyph.EDIT, foreground) }, onClick = {
                                             menuId = null; renaming = place; newName = place.name
                                         })
-                                        DropdownMenuItem(text = { Text("複製座標") }, onClick = {
+                                        DropdownMenuItem(text = { Text("複製座標") },
+                                            leadingIcon = { NaosActionIcon(NaosActionGlyph.COPY, foreground) }, onClick = {
                                             menuId = null
                                             val clipboard = context.getSystemService(ClipboardManager::class.java)
                                             clipboard.setPrimaryClip(ClipData.newPlainText("PikminBee 座標", place.coordinate.label()))
@@ -336,7 +342,8 @@ internal fun FavouritesPanel(
                                             text = { Text("補齊此地點資料") }, enabled = !backfillBusy, onClick = {
                                                 menuId = null; onBackfill(place.id)
                                             })
-                                        DropdownMenuItem(text = { Text("刪除", color = Color(0xFFC45A4A)) }, onClick = {
+                                        DropdownMenuItem(text = { Text("刪除", color = androidx.compose.material3.MaterialTheme.colorScheme.error) },
+                                            leadingIcon = { NaosActionIcon(NaosActionGlyph.DELETE, androidx.compose.material3.MaterialTheme.colorScheme.error) }, onClick = {
                                             menuId = null; deleting = place
                                         })
                                     }

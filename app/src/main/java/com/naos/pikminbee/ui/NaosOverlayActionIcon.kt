@@ -117,8 +117,12 @@ internal class NaosOverlayActionIcon(
                 canvas.drawCircle(12f, 17f, 1.4f, pen)
             }
             OverlayGlyph.COPY -> {
-                canvas.drawRoundRect(8f, 3f, 21f, 16f, 2f, 2f, pen)
-                canvas.drawRoundRect(3f, 8f, 16f, 21f, 2f, 2f, pen)
+                canvas.drawRoundRect(8f, 8f, 20f, 20f, 2f, 2f, pen)
+                val back = Path().apply {
+                    moveTo(16f, 4f); lineTo(6f, 4f)
+                    quadTo(4f, 4f, 4f, 6f); lineTo(4f, 16f)
+                }
+                canvas.drawPath(back, pen)
             }
             OverlayGlyph.POWER -> {
                 canvas.drawArc(3.5f, 4.5f, 20.5f, 21.5f, -48f, 276f, false, pen)

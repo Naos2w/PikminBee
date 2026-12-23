@@ -142,7 +142,7 @@ fun NaosModeIcon(index: Int, tint: Color, modifier: Modifier = Modifier) {
 
 /** Shared lightweight vector glyphs; only major actions keep a short text label. */
 enum class NaosActionGlyph {
-    PLAN, PLAY, PAUSE, STOP, UNDO, REVERSE, SORT, REAL_GPS, VIRTUAL_GPS, FLOWER, SPEED, STEPS, REFRESH, EDIT, DONE, CLOCK, MORE, WIFI, GRIP, DELETE, CLEAR, COPY, MAP_VIEW
+    PLAN, PLAY, PAUSE, STOP, UNDO, REVERSE, SORT, REAL_GPS, VIRTUAL_GPS, FLOWER, SPEED, STEPS, REFRESH, EDIT, DONE, CLOCK, MORE, WIFI, GRIP, DELETE, CLEAR, COPY, MAP_VIEW, BACK, CHEVRON_RIGHT, HELP, ADD
 }
 
 @Composable
@@ -320,6 +320,25 @@ fun NaosActionIcon(
                 drawLine(tint, pt(12f, 18f), pt(12f, 22f), pen, StrokeCap.Round)
                 drawLine(tint, pt(2f, 12f), pt(6f, 12f), pen, StrokeCap.Round)
                 drawLine(tint, pt(18f, 12f), pt(22f, 12f), pen, StrokeCap.Round)
+            }
+            NaosActionGlyph.BACK -> {
+                drawLine(tint, pt(15f, 5f), pt(8f, 12f), pen, StrokeCap.Round)
+                drawLine(tint, pt(8f, 12f), pt(15f, 19f), pen, StrokeCap.Round)
+            }
+            NaosActionGlyph.CHEVRON_RIGHT -> {
+                drawLine(tint, pt(9f, 5f), pt(16f, 12f), pen, StrokeCap.Round)
+                drawLine(tint, pt(16f, 12f), pt(9f, 19f), pen, StrokeCap.Round)
+            }
+            NaosActionGlyph.HELP -> {
+                drawCircle(tint, 9f * scale, pt(12f, 12f), style = Stroke(pen))
+                drawArc(tint, 180f, 220f, false, topLeft = pt(9f, 6.5f),
+                    size = Size(6f * scale, 6f * scale), style = Stroke(pen, cap = StrokeCap.Round))
+                drawLine(tint, pt(14f, 11.5f), pt(12f, 14f), pen, StrokeCap.Round)
+                drawCircle(tint, .6f * scale, pt(12f, 17f), style = Stroke(pen))
+            }
+            NaosActionGlyph.ADD -> {
+                drawLine(tint, pt(12f, 5f), pt(12f, 19f), pen, StrokeCap.Round)
+                drawLine(tint, pt(5f, 12f), pt(19f, 12f), pen, StrokeCap.Round)
             }
             NaosActionGlyph.REAL_GPS, NaosActionGlyph.FLOWER -> Unit
         }

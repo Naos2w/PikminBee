@@ -2,6 +2,7 @@ package com.naos.pikminbee.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -42,6 +44,10 @@ internal object BeeUiTokens {
     val groupPadding = 12.dp
     val rowSpacing = 10.dp
     val secondarySize = 12.sp
+
+    /** Keep status below the title when width or accessibility font scale is constrained. */
+    fun stackNavigationValue(widthDp: Float, fontScale: Float): Boolean =
+        widthDp < 360f || fontScale >= 1.3f
 
     /** No duplicate count until an actual filter is active. */
     fun filteredCountLabel(total: Int, visible: Int, filtered: Boolean): String? =
@@ -73,20 +79,28 @@ internal fun BeeNavigationRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier.fillMaxWidth().heightIn(min = BeeUiTokens.touchTarget)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(BeeUiTokens.rowSpacing),
-    ) {
-        NaosActionIcon(glyph, palette.ink)
-        Text(title, color = palette.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        if (value.isNotBlank()) {
-            Text(value, color = secondary, fontSize = BeeUiTokens.secondarySize,
-                modifier = Modifier.widthIn(max = 120.dp))
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val stackValue = BeeUiTokens.stackNavigationValue(maxWidth.value, LocalDensity.current.fontScale)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = BeeUiTokens.touchTarget)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BeeUiTokens.rowSpacing),
+        ) {
+            NaosActionIcon(glyph, palette.ink)
+            if (stackValue) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, color = palette.ink, fontSize = 15.sp)
+                    if (value.isNotBlank()) Text(value, color = secondary, fontSize = BeeUiTokens.secondarySize)
+                }
+            } else {
+                Text(title, color = palette.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                if (value.isNotBlank()) Text(value, color = secondary, fontSize = BeeUiTokens.secondarySize,
+                    modifier = Modifier.widthIn(max = 120.dp))
+            }
+            NaosActionIcon(NaosActionGlyph.CHEVRON_RIGHT, secondary, Modifier.size(16.dp))
         }
-        Text("›", color = secondary, fontSize = 23.sp)
     }
 }
 

@@ -76,17 +76,20 @@ fun RouteLibraryPanel(
                                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text("${route.stops.size} 個路點", color = muted, fontSize = 11.sp)
                             }
-                            TextButton(onClick = { onLoad(route) }) { Text("載入") }
+                            BeeTextAction("載入", onClick = { onLoad(route) })
                             Box {
-                                IconButton(onClick = { menuOpen = true }, modifier = Modifier.semantics {
-                                    contentDescription = "${route.name} 的更多操作"
-                                }) { NaosActionIcon(NaosActionGlyph.MORE, muted) }
+                                BeeIconButton(label = "${route.name} 的更多操作",
+                                    onClick = { menuOpen = true }) { NaosActionIcon(NaosActionGlyph.MORE, muted) }
                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                     DropdownMenuItem(text = { Text("選取原起點") },
                                         onClick = { menuOpen = false; onSelectOrigin(route) })
-                                    DropdownMenuItem(text = { Text("改名") }, onClick = { menuOpen = false; editing = route })
+                                    DropdownMenuItem(text = { Text("改名") },
+                                        leadingIcon = { NaosActionIcon(NaosActionGlyph.EDIT, foreground) },
+                                        onClick = { menuOpen = false; editing = route })
                                     DropdownMenuItem(text = { Text("匯出 GPX") }, onClick = { menuOpen = false; onExport(route) })
-                                    DropdownMenuItem(text = { Text("刪除") }, onClick = { menuOpen = false; deleteCandidate = route })
+                                    DropdownMenuItem(text = { Text("刪除", color = androidx.compose.material3.MaterialTheme.colorScheme.error) },
+                                        leadingIcon = { NaosActionIcon(NaosActionGlyph.DELETE, androidx.compose.material3.MaterialTheme.colorScheme.error) },
+                                        onClick = { menuOpen = false; deleteCandidate = route })
                                 }
                             }
                         }
