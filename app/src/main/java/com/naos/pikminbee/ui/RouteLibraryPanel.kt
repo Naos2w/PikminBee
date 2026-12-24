@@ -62,7 +62,11 @@ fun RouteLibraryPanel(
                     else if (needsWaypoint) "先在地圖加入路點，再按 ＋ 收藏" else null)
             } else {
                 // Legacy storage may contain duplicate route IDs; never drop a row or rewrite its data.
-                val rowKeys = remember(routes) { savedRouteRowKeys(routes.map { it.id }) }
+                val rowKeys = remember(routes) {
+                    traceFavouriteWork("Bee.Favourites.routeRowKeys") {
+                        savedRouteRowKeys(routes.map { it.id })
+                    }
+                }
                 // Keep the nested list bounded, but compose only rows needed by its viewport.
                 LazyColumn(
                     Modifier.fillMaxWidth().heightIn(max = 240.dp),

@@ -69,6 +69,28 @@ class SavedPlaceListPolicyTest {
         }
     }
 
+    @Test fun combinedCategoryAndSearchMatchesPriorTwoPassUi() {
+        val samples = places.mapIndexed { index, place ->
+            place.copy(category = listOf("A", "B", "A", null, "B")[index])
+        }
+        for (sort in SavedPlaceListPolicy.Sort.entries) {
+            val ordered = SavedPlaceListPolicy.ordered(samples, sort)
+            for (query in listOf("", " ", "alpha", " ALPHA ", "東京", "jp", "台灣", "missing")) {
+                val needle = query.trim()
+                for (category in listOf(null, "A", "B", "unknown")) {
+                    val previous = ordered.filter { place ->
+                        needle.isEmpty() || listOfNotNull(place.name, place.city, place.countryName, place.countryCode)
+                            .any { it.contains(needle, ignoreCase = true) }
+                    }.filter { category == null || it.category == category }
+                    val actual = SavedPlaceListPolicy.matching(ordered, query, category)
+                    check(actual == previous)
+                    check(actual.zip(previous).all { (left, right) -> left === right })
+                }
+            }
+            check(SavedPlaceListPolicy.matching(ordered, " ", null) === ordered)
+        }
+    }
+
     @Test fun groupingUsesOnlyCountryCodeAndNoInferredMetadata() {
         val unknown = listOf(null, "", " ", "JPN", "1A", "日本", "ß").mapIndexed { index, code ->
             SavedPlace(index.toLong(), "Japan", Coordinate(0.0, 0.0), code, "Japan", "Tokyo")

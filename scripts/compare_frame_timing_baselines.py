@@ -15,13 +15,21 @@ def read_capture(path):
     return path.read_text(encoding="utf-8-sig")
 
 
-def compare(before, after, *, package, source_sha, baseline_apk_sha256,
+def compare(before, after, *, package, baseline_apk_sha256,
             optimized_apk_sha256, abi, environment, scenario,
+            source_sha=None, baseline_source_sha=None, optimized_source_sha=None,
             baseline_section=None, optimized_section=None):
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+", package):
         raise ValueError("invalid package")
-    if not re.fullmatch(r"[0-9a-fA-F]{40}", source_sha):
-        raise ValueError("invalid source SHA")
+    if source_sha is not None:
+        if baseline_source_sha is not None or optimized_source_sha is not None:
+            raise ValueError("use a shared source SHA or two variant SHAs, not both")
+        baseline_source_sha = optimized_source_sha = source_sha
+    for sha in (baseline_source_sha, optimized_source_sha):
+        if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+            raise ValueError("both variant source SHAs must be valid full source SHAs")
+    baseline_source_sha = baseline_source_sha.lower()
+    optimized_source_sha = optimized_source_sha.lower()
     for digest in (baseline_apk_sha256, optimized_apk_sha256):
         if not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
             raise ValueError("invalid APK SHA-256")
@@ -57,7 +65,10 @@ def compare(before, after, *, package, source_sha, baseline_apk_sha256,
         }
     return {
         "metric": first["metric"], "package": package,
-        "source_sha": source_sha.lower(), "abi": abi, "environment": environment,
+        "source_sha": baseline_source_sha if baseline_source_sha == optimized_source_sha else None,
+        "baseline_source_sha": baseline_source_sha,
+        "optimized_source_sha": optimized_source_sha,
+        "abi": abi, "environment": environment,
         "scenario": scenario, "baseline_apk_sha256": baseline_apk_sha256.lower(),
         "optimized_apk_sha256": optimized_apk_sha256.lower(),
         "baseline_frames": first["frames"], "optimized_frames": second["frames"],
@@ -77,7 +88,9 @@ def main(argv=None):
     parser.add_argument("baseline", type=Path)
     parser.add_argument("optimized", type=Path)
     parser.add_argument("--package", required=True)
-    parser.add_argument("--source-sha", required=True)
+    parser.add_argument("--source-sha", help="shared SHA for builds from identical source")
+    parser.add_argument("--baseline-source-sha", help="full baseline source SHA")
+    parser.add_argument("--optimized-source-sha", help="full optimized source SHA")
     parser.add_argument("--baseline-apk-sha256", required=True)
     parser.add_argument("--optimized-apk-sha256", required=True)
     parser.add_argument("--abi", required=True, choices=["arm64-v8a", "armeabi-v7a", "x86", "x86_64"])

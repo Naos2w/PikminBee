@@ -124,15 +124,20 @@ internal fun FavouritesPanel(
         }
     }
     val orderedPlaces = remember(places, placeSort) {
-        SavedPlaceListPolicy.ordered(places, placeSort)
+        traceFavouriteWork("Bee.Favourites.placeSort") {
+            SavedPlaceListPolicy.ordered(places, placeSort)
+        }
     }
     val display = remember(orderedPlaces, search, selectedPlaceCategory) {
-        val matches = SavedPlaceListPolicy.matching(orderedPlaces, search)
-        if (selectedPlaceCategory == null) matches else matches.filter { it.category == selectedPlaceCategory }
+        traceFavouriteWork("Bee.Favourites.placeFilter") {
+            SavedPlaceListPolicy.matching(orderedPlaces, search, selectedPlaceCategory)
+        }
     }
     val countryGroups = remember(display, groupByCountry) {
-        if (groupByCountry) SavedPlaceListPolicy.byCountry(display).entries.sortedBy { it.key == null }
-        else emptyList()
+        traceFavouriteWork("Bee.Favourites.countryGroup") {
+            if (groupByCountry) SavedPlaceListPolicy.byCountry(display).entries.sortedBy { it.key == null }
+            else emptyList()
+        }
     }
     val groupedDisplay = remember(display, countryGroups) {
         if (countryGroups.isEmpty()) display else countryGroups.flatMap { it.value }
@@ -145,10 +150,14 @@ internal fun FavouritesPanel(
         }
     }
     val orderedRoutes = remember(routes, routeSort) {
-        SavedRouteListPolicy.ordered(routes, routeSort)
+        traceFavouriteWork("Bee.Favourites.routeSort") {
+            SavedRouteListPolicy.ordered(routes, routeSort)
+        }
     }
     val displayedRoutes = remember(orderedRoutes, search, selectedRouteCategory) {
-        SavedRouteListPolicy.matching(orderedRoutes, search, selectedRouteCategory)
+        traceFavouriteWork("Bee.Favourites.routeFilter") {
+            SavedRouteListPolicy.matching(orderedRoutes, search, selectedRouteCategory)
+        }
     }
     val hasIncomplete = remember(places) { places.any(SavedPlaceMetadataPolicy::incomplete) }
     val controls: @Composable () -> Unit = {
@@ -295,9 +304,11 @@ internal fun FavouritesPanel(
                         }
                         val flag = remember(flagCache, place.countryCode) {
                             flagCache.getOrLoad(place.countryCode) { path ->
-                                runCatching {
-                                    context.assets.open(path).use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
-                                }.getOrNull()
+                                traceFavouriteWork("Bee.Favourites.flagDecode") {
+                                    runCatching {
+                                        context.assets.open(path).use { BitmapFactory.decodeStream(it) }?.asImageBitmap()
+                                    }.getOrNull()
+                                }
                             }
                         }
                         Column(
