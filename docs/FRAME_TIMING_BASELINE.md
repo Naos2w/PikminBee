@@ -36,3 +36,13 @@ For an owner-approved physical profiling session, preserve the installed data an
 - Record per-trial frame count, Android-reported janky frames, P50/P95 and PSS. Report pooled jank count/total plus individual trial distributions; do not equate Android-reported jank with the offline deadline proxy.
 - Capture a separate Perfetto/FrameTimeline trace to distinguish main-thread composition/layout, image decoding, render-thread work and native map rendering. Use private synthetic fixtures; review traces locally and do not attach raw traces with user data to public artifacts.
 - Prioritize a change only when the trace supports the suspected bottleneck. Repeat equivalent trials on the optimized APK; check that tabs, search, sorting, menu actions and accessibility remain correct. Do not claim CPU, memory or visual smoothness improvements from synthetic parser tests alone.
+
+The instrumented favourites UI exposes fixed-name app trace sections (enable app tracing for the tested package in the local trace session):
+
+- `Bee.Favourites.placeSort`, `placeFilter`, `countryGroup`, `routeSort`, `routeFilter`: cached list derivations, only when their remember keys invalidate.
+- `Bee.Favourites.routeRowKeys`: route item identity preparation when route rows enter/rebuild.
+- `Bee.Favourites.flagDecode`: packaged image decode on cache miss, not cache hits.
+
+All names have the `Bee.Favourites.` prefix; no user names, coordinates, searches or identifiers are embedded. Inspect these synchronous sections alongside actual frame deadlines, main-thread and render-thread slices. They do not measure full Compose recomposition, draw time or presentation; absence of a slice is not proof of zero total UI work. Use a separate trace from the uninstrumented timing scenario when measuring tracing overhead.
+
+The name-sort work-count regression compares the previous per-comparison lowercase operation against a single normalized key per entry. This is a synthetic operation count (not latency, CPU, memory or FPS). Temporary decorated pairs add allocations; validate elapsed time and memory on the device before claiming a net win. The place category and query filter now performs one combined traversal, while keeping stable ordering and the prior matching semantics.
