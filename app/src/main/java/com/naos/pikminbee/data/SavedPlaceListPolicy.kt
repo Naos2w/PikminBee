@@ -16,18 +16,19 @@ internal object SavedPlaceListPolicy {
         when (sort) {
             Sort.NEWEST -> places.sortedByDescending { it.createdAtMillis }
             Sort.OLDEST -> places.sortedBy { it.createdAtMillis }
-            Sort.NAME -> places.sortedBy { it.name.lowercase(Locale.ROOT) }
+            Sort.NAME -> savedLibraryNameOrder(places, SavedPlace::name)
         }
 
     /** Filtering a stable ordered list preserves its order, including equal sort keys. */
-    fun matching(places: List<SavedPlace>, search: String): List<SavedPlace> {
+    fun matching(places: List<SavedPlace>, search: String, category: String? = null): List<SavedPlace> {
         val query = search.trim()
-        if (query.isEmpty()) return places
+        if (query.isEmpty() && category == null) return places
         return places.filter { place ->
-            place.name.contains(query, ignoreCase = true) ||
-                place.city?.contains(query, ignoreCase = true) == true ||
-                place.countryName?.contains(query, ignoreCase = true) == true ||
-                place.countryCode?.contains(query, ignoreCase = true) == true
+            (category == null || place.category == category) &&
+                (query.isEmpty() || place.name.contains(query, ignoreCase = true) ||
+                    place.city?.contains(query, ignoreCase = true) == true ||
+                    place.countryName?.contains(query, ignoreCase = true) == true ||
+                    place.countryCode?.contains(query, ignoreCase = true) == true)
         }
     }
 
