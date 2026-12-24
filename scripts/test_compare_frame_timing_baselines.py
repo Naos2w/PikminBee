@@ -27,6 +27,46 @@ class FrameComparisonTests(unittest.TestCase):
                      "map_surface_rendering_verified", "acceptance_verified"):
             self.assertIs(r[flag], False)
         self.assertEqual(r["source_sha"], "a"*40)
+        self.assertEqual(r["baseline_source_sha"], "a"*40)
+        self.assertEqual(r["optimized_source_sha"], "a"*40)
+
+    def test_distinct_source_shas_are_preserved(self):
+        meta = dict(META)
+        del meta["source_sha"]
+        r = compare(BASE, OPT, baseline_source_sha="D"*40,
+                    optimized_source_sha="E"*40, **meta)
+        self.assertIsNone(r["source_sha"])
+        self.assertEqual(r["baseline_source_sha"], "d"*40)
+        self.assertEqual(r["optimized_source_sha"], "e"*40)
+        self.assertFalse(r["apk_provenance_verified"])
+
+    def test_source_sha_pairs_fail_closed(self):
+        meta = dict(META)
+        del meta["source_sha"]
+        for values in ({}, {"baseline_source_sha": "D"*40},
+                       {"optimized_source_sha": "E"*40},
+                       {"baseline_source_sha": "D"*40, "optimized_source_sha": "?"},
+                       {"source_sha": "A"*40, "baseline_source_sha": "D"*40,
+                        "optimized_source_sha": "E"*40}):
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                compare(BASE, OPT, **meta, **values)
+
+    def test_cli_distinct_source_shas(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            b, a = Path(tmp)/"before.txt", Path(tmp)/"after.txt"
+            b.write_text(BASE, encoding="utf-8")
+            a.write_text(OPT, encoding="utf-8")
+            meta = dict(META)
+            del meta["source_sha"]
+            meta.update(baseline_source_sha="D"*40, optimized_source_sha="E"*40)
+            flags = [item for k, v in meta.items() for item in ("--"+k.replace("_", "-"), v)]
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(main([str(b), str(a), *flags]), 0)
+            result = json.loads(out.getvalue())
+            self.assertEqual(result["baseline_source_sha"], "d"*40)
+            self.assertEqual(result["optimized_source_sha"], "e"*40)
+            self.assertIsNone(result["source_sha"])
 
     def test_legacy_without_deadlines(self):
         header = "Flags,IntendedVsync,FrameCompleted,"
